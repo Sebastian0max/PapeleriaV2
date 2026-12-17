@@ -37,10 +37,20 @@ async function listProductsPostgres(client, tenantId, search) {
     `SELECT * FROM productos
      WHERE tenant_id = $1 AND activo = TRUE
        AND ($2 = '%%' OR nombre ILIKE $2 OR codigo ILIKE $2)
-     ORDER BY nombre ASC`,
+     ORDER BY (stock <= 0) DESC, (stock > 0 AND stock <= stock_minimo) DESC, nombre ASC`,
     [tenantId, term]
   );
-  return rows.map(mapProductRow);
+  const { rows: counts } = await client.query(
+    `SELECT COUNT(*) FILTER (WHERE stock <= 0)::INTEGER AS out_of_stock_count,
+            COUNT(*) FILTER (WHERE stock > 0 AND stock <= stock_minimo)::INTEGER AS low_stock_count
+     FROM productos WHERE tenant_id = $1 AND activo = TRUE`,
+    [tenantId]
+  );
+  return {
+    products: rows.map(mapProductRow),
+    outOfStockCount: Number(counts[0]?.out_of_stock_count) || 0,
+    lowStockCount: Number(counts[0]?.low_stock_count) || 0
+  };
 }
 
 async function createProductPostgres(client, tenantId, input) {
@@ -366,7 +376,7 @@ export function updateStock({ productoId, tipo, cantidad, usuarioId, nota, clien
 
 async function updateStockPostgres(client, tenantId, productoId, tipo, cantidad, usuarioId, nota) {
   const { rows: product } = await client.query(
-    'SELECT * FROM productos WHERE id = $1 AND tenant_id = $2 AND activo = TRUE',
+    'SELECT * FROM productos WHERE id = $1 AND tenant_id = $2 AND activo = TRUE FOR UPDATE',
     [productoId, tenantId]
   );
   if (!product[0]) {
@@ -375,8 +385,13 @@ async function updateStockPostgres(client, tenantId, productoId, tipo, cantidad,
     throw error;
   }
   const delta = tipo === "entrada" ? cantidad : -cantidad;
-  await client.query(
-    `UPDATE productos SET stock = stock + $1, updated_at = NOW() WHERE id = $2 AND tenant_id = $3`,
+  if (Number(product[0].stock) + delta < 0) {
+    const error = new Error("No se pudo completar el movimiento: stock insuficiente.");
+    error.statusCode = 409;
+    throw error;
+  }
+  const { rows: updated } = await client.query(
+    `UPDATE productos SET stock = stock + $1, updated_at = NOW() WHERE id = $2 AND tenant_id = $3 RETURNING *`,
     [delta, productoId, tenantId]
   );
   await client.query(
@@ -384,7 +399,7 @@ async function updateStockPostgres(client, tenantId, productoId, tipo, cantidad,
      VALUES ($1, $2, $3, $4, $5, $6, $7)`,
     [tenantId, tipo, productoId, "producto", cantidad, nota || null, usuarioId]
   );
-  return mapProductRow(product[0]);
+  return mapProductRow(updated[0]);
 }
 
 export function normalizeProductName(value) {

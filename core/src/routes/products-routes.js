@@ -27,7 +27,8 @@ export async function productRoutes(app) {
     const key = `productos:list:${searchKey}`;
     const cached = cacheGet(request.tenantId, key);
     if (cached) return cached;
-    return cacheSet(request.tenantId, key, { products: await listProducts({ search: searchKey, client: request.client, tenantId: request.tenantId }) });
+    const products = await listProducts({ search: searchKey, client: request.client, tenantId: request.tenantId });
+    return cacheSet(request.tenantId, key, request.client ? products : { products });
   });
 
   app.post("/", { preHandler: [app.requireAdminPermission("productos", "crear")] }, async (request) => {
