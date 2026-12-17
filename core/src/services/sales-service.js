@@ -63,9 +63,17 @@ async function createSalePostgres(client, tenantId, { items, usuarioId }) {
     const product = productsById.get(item.productoId);
     const subtotal = Number(product.precio_venta) * item.cantidad;
     await client.query(
-      `INSERT INTO ventas_detalle (tenant_id, venta_id, producto_id, cantidad, precio_unitario, subtotal)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [tenantId, venta[0].id, item.productoId, item.cantidad, product.precio_venta, subtotal]
+      `INSERT INTO ventas_detalle (tenant_id, venta_id, producto_id, cantidad, precio_unitario, costo_unitario, subtotal)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        tenantId,
+        venta[0].id,
+        item.productoId,
+        item.cantidad,
+        product.precio_venta,
+        product.precio_compra || 0,
+        subtotal
+      ]
     );
     await client.query(
       `UPDATE productos SET stock = stock - $1, updated_at = NOW() WHERE id = $2 AND tenant_id = $3`,

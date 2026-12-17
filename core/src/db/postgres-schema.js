@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS ventas_detalle (
   producto_id UUID NOT NULL REFERENCES productos(id),
   cantidad DECIMAL(12,2) NOT NULL,
   precio_unitario DECIMAL(12,2) NOT NULL,
+  costo_unitario DECIMAL(12,2) NOT NULL DEFAULT 0,
   subtotal DECIMAL(12,2) NOT NULL
 );
 
@@ -161,6 +162,8 @@ CREATE TABLE IF NOT EXISTS backups (
   estatus VARCHAR(20) NOT NULL DEFAULT 'pending',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE ventas_detalle ADD COLUMN IF NOT EXISTS costo_unitario DECIMAL(12,2) NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS idx_productos_tenant ON productos(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_clientes_tenant ON clientes(tenant_id);

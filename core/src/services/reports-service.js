@@ -19,90 +19,77 @@ const WEEK_START = `DATE_TRUNC('week', NOW() ${LOCAL})`;
 const MONTH_START = `DATE_TRUNC('month', NOW() ${LOCAL})`;
 
 async function getStockReportPostgres(client, tenantId) {
-  const [
-    totals,
-    ventasDiaTop,
-    ingresos,
-    ventasDiaDetalle,
-    ventasSemanaTop,
-    ventasMesTop,
-    menosVendidosSemana,
-    menosVendidosMes,
-    agotados,
-    bajoStock
-  ] = await Promise.all([
-    client.query(
-      `SELECT COUNT(*)::INTEGER AS total_productos,
-              COALESCE(SUM(stock), 0) AS stock_total,
-              COUNT(*) FILTER (WHERE stock <= stock_minimo AND activo = TRUE)::INTEGER AS productos_bajos
-       FROM productos WHERE tenant_id = $1 AND activo = TRUE`,
-      [tenantId]
-    ),
-    client.query(
-      `SELECT p.id, p.nombre, SUM(vd.cantidad)::INTEGER AS cantidad, COALESCE(SUM(vd.subtotal), 0)::NUMERIC(14,2) AS ingresos
-       FROM ventas_detalle vd JOIN ventas v ON v.id = vd.venta_id JOIN productos p ON p.id = vd.producto_id
-       WHERE vd.tenant_id = $1 AND v.created_at ${LOCAL} >= ${DAY_START} AND ${SALE_FILTER}
-       GROUP BY p.id, p.nombre ORDER BY cantidad DESC LIMIT 5`,
-      [tenantId]
-    ),
-    client.query(
-      `SELECT COALESCE(SUM(vd.subtotal) FILTER (WHERE v.created_at ${LOCAL} >= ${DAY_START}), 0)::NUMERIC(14,2) AS dia,
-              COALESCE(SUM(vd.subtotal) FILTER (WHERE v.created_at ${LOCAL} >= ${WEEK_START}), 0)::NUMERIC(14,2) AS semana,
-              COALESCE(SUM(vd.subtotal) FILTER (WHERE v.created_at ${LOCAL} >= ${MONTH_START}), 0)::NUMERIC(14,2) AS mes
-       FROM ventas_detalle vd JOIN ventas v ON v.id = vd.venta_id
-       WHERE vd.tenant_id = $1 AND ${SALE_FILTER}`,
-      [tenantId]
-    ),
-    client.query(
-      `SELECT p.id, p.nombre, SUM(vd.cantidad)::INTEGER AS cantidad
-       FROM ventas_detalle vd JOIN ventas v ON v.id = vd.venta_id JOIN productos p ON p.id = vd.producto_id
-       WHERE vd.tenant_id = $1 AND v.created_at ${LOCAL} >= ${DAY_START} AND ${SALE_FILTER}
-       GROUP BY p.id, p.nombre ORDER BY p.nombre`,
-      [tenantId]
-    ),
-    client.query(
-      `SELECT p.id, p.nombre, SUM(vd.cantidad)::INTEGER AS cantidad, COALESCE(SUM(vd.subtotal), 0)::NUMERIC(14,2) AS ingresos
-       FROM ventas_detalle vd JOIN ventas v ON v.id = vd.venta_id JOIN productos p ON p.id = vd.producto_id
-       WHERE vd.tenant_id = $1 AND v.created_at ${LOCAL} >= ${WEEK_START} AND ${SALE_FILTER}
-       GROUP BY p.id, p.nombre ORDER BY cantidad DESC LIMIT 5`,
-      [tenantId]
-    ),
-    client.query(
-      `SELECT p.id, p.nombre, SUM(vd.cantidad)::INTEGER AS cantidad, COALESCE(SUM(vd.subtotal), 0)::NUMERIC(14,2) AS ingresos
-       FROM ventas_detalle vd JOIN ventas v ON v.id = vd.venta_id JOIN productos p ON p.id = vd.producto_id
-       WHERE vd.tenant_id = $1 AND v.created_at ${LOCAL} >= ${MONTH_START} AND ${SALE_FILTER}
-       GROUP BY p.id, p.nombre ORDER BY cantidad DESC LIMIT 5`,
-      [tenantId]
-    ),
-    client.query(
-      `SELECT p.id, p.nombre,
-              COALESCE(SUM(CASE WHEN ${SALE_FILTER} THEN vd.cantidad ELSE 0 END), 0)::INTEGER AS vendidos
-       FROM productos p
-       LEFT JOIN ventas_detalle vd ON vd.producto_id = p.id AND vd.tenant_id = p.tenant_id
-       LEFT JOIN ventas v ON v.id = vd.venta_id AND v.tenant_id = p.tenant_id AND v.created_at ${LOCAL} >= ${WEEK_START}
-       WHERE p.tenant_id = $1 AND p.activo = TRUE AND p.stock > 0
-       GROUP BY p.id, p.nombre ORDER BY vendidos ASC, p.nombre ASC LIMIT 5`,
-      [tenantId]
-    ),
-    client.query(
-      `SELECT p.id, p.nombre,
-              COALESCE(SUM(CASE WHEN ${SALE_FILTER} THEN vd.cantidad ELSE 0 END), 0)::INTEGER AS vendidos
-       FROM productos p
-       LEFT JOIN ventas_detalle vd ON vd.producto_id = p.id AND vd.tenant_id = p.tenant_id
-       LEFT JOIN ventas v ON v.id = vd.venta_id AND v.tenant_id = p.tenant_id AND v.created_at ${LOCAL} >= ${MONTH_START}
-       WHERE p.tenant_id = $1 AND p.activo = TRUE AND p.stock > 0
-       GROUP BY p.id, p.nombre ORDER BY vendidos ASC, p.nombre ASC LIMIT 5`,
-      [tenantId]
-    ),
-    client.query(
-      `SELECT id, nombre, stock AS cantidad_stock FROM productos WHERE tenant_id = $1 AND activo = TRUE AND stock <= 0 ORDER BY nombre`,
-      [tenantId]
-    ),
-    client.query(
-      `SELECT id, nombre, stock AS cantidad_stock FROM productos WHERE tenant_id = $1 AND activo = TRUE AND stock > 0 AND stock <= stock_minimo ORDER BY nombre`,
-      [tenantId]
-    ),
-  ]);
+  const totals = await client.query(
+    `SELECT COUNT(*)::INTEGER AS total_productos,
+            COALESCE(SUM(stock), 0) AS stock_total,
+            COUNT(*) FILTER (WHERE stock <= stock_minimo AND activo = TRUE)::INTEGER AS productos_bajos
+     FROM productos WHERE tenant_id = $1 AND activo = TRUE`,
+    [tenantId]
+  );
+  const ventasDiaTop = await client.query(
+    `SELECT p.id, p.nombre, SUM(vd.cantidad)::INTEGER AS cantidad, COALESCE(SUM(vd.subtotal), 0)::NUMERIC(14,2) AS ingresos
+     FROM ventas_detalle vd JOIN ventas v ON v.id = vd.venta_id JOIN productos p ON p.id = vd.producto_id
+     WHERE vd.tenant_id = $1 AND v.created_at ${LOCAL} >= ${DAY_START} AND ${SALE_FILTER}
+     GROUP BY p.id, p.nombre ORDER BY cantidad DESC LIMIT 5`,
+    [tenantId]
+  );
+  const ingresos = await client.query(
+    `SELECT COALESCE(SUM(vd.subtotal) FILTER (WHERE v.created_at ${LOCAL} >= ${DAY_START}), 0)::NUMERIC(14,2) AS dia,
+            COALESCE(SUM(vd.subtotal) FILTER (WHERE v.created_at ${LOCAL} >= ${WEEK_START}), 0)::NUMERIC(14,2) AS semana,
+            COALESCE(SUM(vd.subtotal) FILTER (WHERE v.created_at ${LOCAL} >= ${MONTH_START}), 0)::NUMERIC(14,2) AS mes
+     FROM ventas_detalle vd JOIN ventas v ON v.id = vd.venta_id
+     WHERE vd.tenant_id = $1 AND ${SALE_FILTER}`,
+    [tenantId]
+  );
+  const ventasDiaDetalle = await client.query(
+    `SELECT p.id, p.nombre, SUM(vd.cantidad)::INTEGER AS cantidad
+     FROM ventas_detalle vd JOIN ventas v ON v.id = vd.venta_id JOIN productos p ON p.id = vd.producto_id
+     WHERE vd.tenant_id = $1 AND v.created_at ${LOCAL} >= ${DAY_START} AND ${SALE_FILTER}
+     GROUP BY p.id, p.nombre ORDER BY p.nombre`,
+    [tenantId]
+  );
+  const ventasSemanaTop = await client.query(
+    `SELECT p.id, p.nombre, SUM(vd.cantidad)::INTEGER AS cantidad, COALESCE(SUM(vd.subtotal), 0)::NUMERIC(14,2) AS ingresos
+     FROM ventas_detalle vd JOIN ventas v ON v.id = vd.venta_id JOIN productos p ON p.id = vd.producto_id
+     WHERE vd.tenant_id = $1 AND v.created_at ${LOCAL} >= ${WEEK_START} AND ${SALE_FILTER}
+     GROUP BY p.id, p.nombre ORDER BY cantidad DESC LIMIT 5`,
+    [tenantId]
+  );
+  const ventasMesTop = await client.query(
+    `SELECT p.id, p.nombre, SUM(vd.cantidad)::INTEGER AS cantidad, COALESCE(SUM(vd.subtotal), 0)::NUMERIC(14,2) AS ingresos
+     FROM ventas_detalle vd JOIN ventas v ON v.id = vd.venta_id JOIN productos p ON p.id = vd.producto_id
+     WHERE vd.tenant_id = $1 AND v.created_at ${LOCAL} >= ${MONTH_START} AND ${SALE_FILTER}
+     GROUP BY p.id, p.nombre ORDER BY cantidad DESC LIMIT 5`,
+    [tenantId]
+  );
+  const menosVendidosSemana = await client.query(
+    `SELECT p.id, p.nombre,
+            COALESCE(SUM(CASE WHEN ${SALE_FILTER} THEN vd.cantidad ELSE 0 END), 0)::INTEGER AS vendidos
+     FROM productos p
+     LEFT JOIN ventas_detalle vd ON vd.producto_id = p.id AND vd.tenant_id = p.tenant_id
+     LEFT JOIN ventas v ON v.id = vd.venta_id AND v.tenant_id = p.tenant_id AND v.created_at ${LOCAL} >= ${WEEK_START}
+     WHERE p.tenant_id = $1 AND p.activo = TRUE AND p.stock > 0
+     GROUP BY p.id, p.nombre ORDER BY vendidos ASC, p.nombre ASC LIMIT 5`,
+    [tenantId]
+  );
+  const menosVendidosMes = await client.query(
+    `SELECT p.id, p.nombre,
+            COALESCE(SUM(CASE WHEN ${SALE_FILTER} THEN vd.cantidad ELSE 0 END), 0)::INTEGER AS vendidos
+     FROM productos p
+     LEFT JOIN ventas_detalle vd ON vd.producto_id = p.id AND vd.tenant_id = p.tenant_id
+     LEFT JOIN ventas v ON v.id = vd.venta_id AND v.tenant_id = p.tenant_id AND v.created_at ${LOCAL} >= ${MONTH_START}
+     WHERE p.tenant_id = $1 AND p.activo = TRUE AND p.stock > 0
+     GROUP BY p.id, p.nombre ORDER BY vendidos ASC, p.nombre ASC LIMIT 5`,
+    [tenantId]
+  );
+  const agotados = await client.query(
+    `SELECT id, nombre, stock AS cantidad_stock FROM productos WHERE tenant_id = $1 AND activo = TRUE AND stock <= 0 ORDER BY nombre`,
+    [tenantId]
+  );
+  const bajoStock = await client.query(
+    `SELECT id, nombre, stock AS cantidad_stock FROM productos WHERE tenant_id = $1 AND activo = TRUE AND stock > 0 AND stock <= stock_minimo ORDER BY nombre`,
+    [tenantId]
+  );
 
   const inr = ingresos.rows[0] || {};
   return {
@@ -122,35 +109,42 @@ async function getProfitReportPostgres(client, tenantId, periodo) {
   const days = periodo === "dia" ? 1 : periodo === "semana" ? 7 : 30;
   const interval = `${days} days`;
 
-  const [summaryRes, productsRes] = await Promise.all([
-    client.query(
-      `SELECT COALESCE(SUM(vd.subtotal - (vd.cantidad * p.precio_compra)), 0)::NUMERIC(14,2) AS "totalGanancia",
+  const summaryRes = await client.query(
+    `SELECT COALESCE(SUM(vd.subtotal - (vd.cantidad * COALESCE(NULLIF(vd.costo_unitario, 0), p.precio_compra))), 0)::NUMERIC(14,2) AS "totalGanancia",
               COALESCE(SUM(vd.subtotal), 0)::NUMERIC(14,2) AS "totalIngresos"
        FROM ventas_detalle vd
        JOIN productos p ON p.id = vd.producto_id
        JOIN ventas v ON v.id = vd.venta_id
        WHERE vd.tenant_id = $1 AND v.created_at >= NOW() - $2::INTERVAL AND ${SALE_FILTER}`,
-      [tenantId, interval]
-    ),
-    client.query(
-      `SELECT p.id, p.nombre,
-              p.precio_compra::NUMERIC(12,2) AS costo,
-              p.precio_venta::NUMERIC(12,2) AS precio,
+    [tenantId, interval]
+  );
+  const productsRes = await client.query(
+    `SELECT p.id, p.nombre,
+              COALESCE(NULLIF(vd.costo_unitario, 0), p.precio_compra)::NUMERIC(12,2) AS costo,
+              ROUND(SUM(vd.subtotal) / NULLIF(SUM(vd.cantidad), 0), 2)::NUMERIC(12,2) AS precio,
               SUM(vd.cantidad)::NUMERIC(12,2) AS cantidad_vendida,
-              COALESCE(SUM(vd.subtotal - (vd.cantidad * p.precio_compra)), 0)::NUMERIC(14,2) AS ganancia_total,
+              COALESCE(SUM(vd.subtotal - (vd.cantidad * COALESCE(NULLIF(vd.costo_unitario, 0), p.precio_compra))), 0)::NUMERIC(14,2) AS ganancia_total,
               COALESCE(SUM(vd.subtotal), 0)::NUMERIC(14,2) AS ingresos,
               CASE WHEN SUM(vd.subtotal) > 0
-                THEN ROUND((SUM(vd.subtotal - (vd.cantidad * p.precio_compra)) * 100.0 / SUM(vd.subtotal))::NUMERIC, 1)
+                THEN ROUND((SUM(vd.subtotal - (vd.cantidad * COALESCE(NULLIF(vd.costo_unitario, 0), p.precio_compra))) * 100.0 / SUM(vd.subtotal))::NUMERIC, 1)
                 ELSE 0 END AS margen
        FROM ventas_detalle vd
        JOIN productos p ON p.id = vd.producto_id
        JOIN ventas v ON v.id = vd.venta_id
        WHERE vd.tenant_id = $1 AND v.created_at >= NOW() - $2::INTERVAL AND ${SALE_FILTER}
-       GROUP BY p.id, p.nombre, p.precio_compra, p.precio_venta
+       GROUP BY p.id, p.nombre, COALESCE(NULLIF(vd.costo_unitario, 0), p.precio_compra)
        ORDER BY ganancia_total DESC`,
-      [tenantId, interval]
-    )
-  ]);
+    [tenantId, interval]
+  );
+  const estimatedRes = await client.query(
+    `SELECT EXISTS (
+         SELECT 1 FROM ventas_detalle vd
+         JOIN ventas v ON v.id = vd.venta_id
+         WHERE vd.tenant_id = $1 AND v.created_at >= NOW() - $2::INTERVAL AND ${SALE_FILTER}
+           AND COALESCE(vd.costo_unitario, 0) = 0
+       ) AS estimados`,
+    [tenantId, interval]
+  );
 
   const summary = summaryRes.rows[0] || {};
   const products = (productsRes.rows || []).map(r => ({
@@ -161,13 +155,15 @@ async function getProfitReportPostgres(client, tenantId, periodo) {
   return {
     totalGanancia: Number(summary.totalGanancia) || 0,
     totalIngresos: Number(summary.totalIngresos) || 0,
+    costosEstimados: Boolean(estimatedRes.rows[0]?.estimados),
     products,
   };
 }
 
 async function getProfitEvolutionPostgres(client, tenantId) {
   const { rows } = await client.query(
-    `SELECT DATE(v.created_at) AS dia, COALESCE(SUM(vd.subtotal - (vd.cantidad * p.precio_compra)), 0) AS ganancia
+    `SELECT DATE(v.created_at) AS dia,
+            COALESCE(SUM(vd.subtotal - (vd.cantidad * COALESCE(NULLIF(vd.costo_unitario, 0), p.precio_compra))), 0) AS ganancia
      FROM ventas_detalle vd
      JOIN productos p ON p.id = vd.producto_id
      JOIN ventas v ON v.id = vd.venta_id
@@ -286,6 +282,7 @@ export function getProfitReport(periodo = "mes", { client, tenantId } = {}) {
   return {
     totalGanancia: summary.totalGanancia || 0,
     totalIngresos: summary.totalIngresos || 0,
+    costosEstimados: false,
     products,
   };
 }
