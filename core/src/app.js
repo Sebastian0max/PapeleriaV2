@@ -87,6 +87,24 @@ export function buildApp() {
       const { withDb } = await import("./middleware/with-db.js");
       instance.addHook("onRequest", tenantResolver);
       instance.addHook("onRequest", withDb);
+      instance.addHook("onSend", async (request, reply, payload) => {
+        const client = request.dbClient;
+        if (!client) return payload;
+        try {
+          if (reply.statusCode >= 400) {
+            await client.query("ROLLBACK");
+          } else {
+            await client.query("COMMIT");
+          }
+        } catch (err) {
+          await client.query("ROLLBACK").catch(() => {});
+          throw err;
+        } finally {
+          client.release();
+          request.dbClient = null;
+        }
+        return payload;
+      });
       registerRoutes(instance);
     });
   } else {

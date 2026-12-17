@@ -2,10 +2,19 @@ import { z } from "zod";
 import { createSale, listSales, deleteSale } from "../services/sales-service.js";
 import { cacheGet, cacheSet, invalidateCache } from "../services/cache.js";
 
-const saleSchema = z.object({
+const saleItemSchema = z.object({
   productoId: z.string().min(1),
   cantidad: z.coerce.number().int().positive()
 });
+
+const saleSchema = z.object({
+  productos: z.array(saleItemSchema).min(1).optional(),
+  productoId: z.string().min(1).optional(),
+  cantidad: z.coerce.number().int().positive().optional()
+}).refine(
+  (input) => input.productos?.length || (input.productoId && input.cantidad),
+  { message: "La venta debe incluir al menos un producto" }
+);
 
 export async function salesRoutes(app) {
   app.get("/", { config: { cacheOnRequest: { key: () => "ventas:list" } }, preHandler: [app.requirePermission("ventas", "ver")] }, async (request) => {

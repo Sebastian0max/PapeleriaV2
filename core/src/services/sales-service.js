@@ -19,64 +19,82 @@ function mapVentaRow(row) {
   };
 }
 
-async function createSalePostgres(client, tenantId, { productoId, cantidad, usuarioId }) {
-  try {
-    await client.query("BEGIN");
-    const { rows: product } = await client.query(
-      'SELECT * FROM productos WHERE id = $1 AND tenant_id = $2 AND activo = TRUE FOR UPDATE',
-      [productoId, tenantId]
-    );
-    if (!product[0]) {
-      const error = new Error("No se pudo completar la venta: el producto no existe.");
+async function createSalePostgres(client, tenantId, { items, usuarioId }) {
+  const productIds = items.map((item) => item.productoId);
+  const { rows: products } = await client.query(
+    `SELECT * FROM productos
+     WHERE tenant_id = $1 AND id = ANY($2) AND activo = TRUE
+     ORDER BY id
+     FOR UPDATE`,
+    [tenantId, productIds]
+  );
+  const productsById = new Map(products.map((product) => [product.id, product]));
+
+  for (const item of items) {
+    const product = productsById.get(item.productoId);
+    if (!product) {
+      const error = new Error("No se pudo completar la venta: uno de los productos no existe.");
       error.statusCode = 404;
       throw error;
     }
-    const p = product[0];
-    if (Number(p.stock) < cantidad) {
-      const error = new Error(`No se pudo completar la venta: solo hay ${p.stock} unidades disponibles.`);
+    if (Number(product.stock) < item.cantidad) {
+      const error = new Error(`No se pudo completar la venta: solo hay ${product.stock} unidades disponibles de ${product.nombre}.`);
       error.statusCode = 409;
       throw error;
     }
-    if (Number(p.precio_venta) <= 0) {
-      const error = new Error("No se pudo completar la venta: el producto no tiene un precio válido configurado.");
+    if (Number(product.precio_venta) <= 0) {
+      const error = new Error(`No se pudo completar la venta: ${product.nombre} no tiene un precio válido configurado.`);
       error.statusCode = 409;
       throw error;
     }
-    const total = Number(p.precio_venta) * cantidad;
-    const folio = `VTA-${Date.now()}`;
-    const { rows: venta } = await client.query(
-      `INSERT INTO ventas (tenant_id, folio, user_id, total, forma_pago, estatus)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING *`,
-      [tenantId, folio, usuarioId, total, "efectivo", "completada"]
-    );
+  }
+
+  const total = items.reduce((sum, item) => sum + Number(productsById.get(item.productoId).precio_venta) * item.cantidad, 0);
+  const folio = `VTA-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+  const { rows: venta } = await client.query(
+    `INSERT INTO ventas (tenant_id, folio, user_id, total, forma_pago, estatus)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING *`,
+    [tenantId, folio, usuarioId, total, "efectivo", "completada"]
+  );
+
+  const detalles = [];
+  for (const item of items) {
+    const product = productsById.get(item.productoId);
+    const subtotal = Number(product.precio_venta) * item.cantidad;
     await client.query(
       `INSERT INTO ventas_detalle (tenant_id, venta_id, producto_id, cantidad, precio_unitario, subtotal)
        VALUES ($1, $2, $3, $4, $5, $6)`,
-      [tenantId, venta[0].id, productoId, cantidad, p.precio_venta, total]
+      [tenantId, venta[0].id, item.productoId, item.cantidad, product.precio_venta, subtotal]
     );
     await client.query(
       `UPDATE productos SET stock = stock - $1, updated_at = NOW() WHERE id = $2 AND tenant_id = $3`,
-      [cantidad, productoId, tenantId]
+      [item.cantidad, item.productoId, tenantId]
     );
     await client.query(
       `INSERT INTO transactions (tenant_id, tipo, referencia_id, referencia_tipo, monto, forma_pago, descripcion, user_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [tenantId, "venta", productoId, "producto", cantidad, "efectivo", `Venta ${folio}`, usuarioId]
+      [tenantId, "venta", item.productoId, "producto", item.cantidad, "efectivo", `Venta ${folio}`, usuarioId]
     );
-    await client.query("COMMIT");
-    return {
-      ...venta[0],
-      producto_nombre: p.nombre,
-      usuario: null,
-      producto_id: productoId,
-      cantidad,
-      precio_unitario: p.precio_venta,
-    };
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
+    detalles.push({
+      producto_id: item.productoId,
+      producto_nombre: product.nombre,
+      cantidad: item.cantidad,
+      precio_unitario: Number(product.precio_venta),
+      subtotal
+    });
   }
+
+  const first = detalles[0];
+  return {
+    ...venta[0],
+    productos: detalles,
+    producto_nombre: first.producto_nombre,
+    usuario: null,
+    producto_id: first.producto_id,
+    cantidad: first.cantidad,
+    precio_unitario: first.precio_unitario,
+  };
 }
 
 async function listSalesPostgres(client, tenantId) {
@@ -102,68 +120,84 @@ async function listSalesPostgres(client, tenantId) {
 }
 
 async function deleteSalePostgres(client, tenantId, ventaId, usuarioId) {
-  try {
-    await client.query("BEGIN");
-    const { rows: venta } = await client.query(
-      'SELECT * FROM ventas WHERE id = $1 AND tenant_id = $2 FOR UPDATE',
-      [ventaId, tenantId]
+  const { rows: venta } = await client.query(
+    'SELECT * FROM ventas WHERE id = $1 AND tenant_id = $2 FOR UPDATE',
+    [ventaId, tenantId]
+  );
+  if (!venta[0]) {
+    const error = new Error("Venta no encontrada");
+    error.statusCode = 404;
+    throw error;
+  }
+  if (venta[0].estatus === "anulada") {
+    const error = new Error("La venta ya esta anulada");
+    error.statusCode = 400;
+    throw error;
+  }
+  const { rows: detalle } = await client.query(
+    'SELECT * FROM ventas_detalle WHERE venta_id = $1 AND tenant_id = $2',
+    [ventaId, tenantId]
+  );
+  for (const item of detalle) {
+    await client.query(
+      `UPDATE productos SET stock = stock + $1, updated_at = NOW() WHERE id = $2 AND tenant_id = $3`,
+      [item.cantidad, item.producto_id, tenantId]
     );
-    if (!venta[0]) {
-      const error = new Error("Venta no encontrada");
-      error.statusCode = 404;
-      throw error;
-    }
-    if (venta[0].estatus === "anulada") {
-      const error = new Error("La venta ya esta anulada");
+  }
+  await client.query(
+    `UPDATE ventas SET estatus = 'anulada' WHERE id = $1 AND tenant_id = $2`,
+    [ventaId, tenantId]
+  );
+  await client.query(
+    `UPDATE transactions SET revertida = TRUE, revertida_por = $1, motivo_reversion = 'Venta anulada'
+     WHERE tenant_id = $2
+       AND tipo = 'venta'
+       AND descripcion = 'Venta ' || (SELECT folio FROM ventas WHERE id = $3 AND tenant_id = $2)
+       AND revertida = FALSE`,
+    [usuarioId, tenantId, ventaId]
+  );
+  return { deleted: true };
+}
+
+function normalizeSaleItems({ productos, productoId, cantidad } = {}) {
+  const source = Array.isArray(productos) && productos.length > 0
+    ? productos
+    : [{ productoId, cantidad }];
+  const merged = new Map();
+
+  for (const item of source) {
+    if (!item || !item.productoId || typeof item.cantidad === "undefined" || item.cantidad === null) {
+      const error = new Error("No se pudo completar la venta: la cantidad ingresada no es válida.");
       error.statusCode = 400;
       throw error;
     }
-    const { rows: detalle } = await client.query(
-      'SELECT * FROM ventas_detalle WHERE venta_id = $1 AND tenant_id = $2',
-      [ventaId, tenantId]
-    );
-    for (const item of detalle) {
-      await client.query(
-        `UPDATE productos SET stock = stock + $1, updated_at = NOW() WHERE id = $2 AND tenant_id = $3`,
-        [item.cantidad, item.producto_id, tenantId]
-      );
+    const parsedCantidad = Number(item.cantidad);
+    if (!Number.isInteger(parsedCantidad) || parsedCantidad <= 0) {
+      const error = new Error("No se pudo completar la venta: la cantidad ingresada no es válida.");
+      error.statusCode = 400;
+      throw error;
     }
-    await client.query(
-      `UPDATE ventas SET estatus = 'anulada' WHERE id = $1 AND tenant_id = $2`,
-      [ventaId, tenantId]
-    );
-    await client.query(
-      `UPDATE transactions SET revertida = TRUE, revertida_por = $1, motivo_reversion = 'Venta anulada'
-       WHERE tenant_id = $2
-         AND tipo = 'venta'
-         AND descripcion = 'Venta ' || (SELECT folio FROM ventas WHERE id = $3 AND tenant_id = $2)
-         AND revertida = FALSE`,
-      [usuarioId, tenantId, ventaId]
-    );
-    await client.query("COMMIT");
-    return { deleted: true };
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
+    const key = String(item.productoId);
+    merged.set(key, {
+      productoId: key,
+      cantidad: (merged.get(key)?.cantidad || 0) + parsedCantidad
+    });
   }
+
+  return [...merged.values()];
 }
 
-// ── Exported functions (dual-mode) ────────────────────────────────
-
-export function createSale({ productoId, cantidad, usuarioId, client, tenantId } = {}) {
-  if (client) return createSalePostgres(client, tenantId, { productoId, cantidad, usuarioId });
+export function createSale({ productos, productoId, cantidad, usuarioId, client, tenantId } = {}) {
+  const items = normalizeSaleItems({ productos, productoId, cantidad });
+  if (client) return createSalePostgres(client, tenantId, { items, usuarioId });
+  if (items.length > 1) {
+    const error = new Error("Las ventas con varios productos requieren PostgreSQL.");
+    error.statusCode = 501;
+    throw error;
+  }
   const db = getDb();
-  if (!productoId || typeof cantidad === "undefined" || cantidad === null) {
-    const error = new Error("No se pudo completar la venta: la cantidad ingresada no es válida.");
-    error.statusCode = 400;
-    throw error;
-  }
-  if (!Number.isInteger(cantidad) || cantidad <= 0) {
-    const error = new Error("No se pudo completar la venta: la cantidad ingresada no es válida.");
-    error.statusCode = 400;
-    throw error;
-  }
-  const product = db.prepare("SELECT * FROM productos WHERE id = ?").get(productoId);
+  const item = items[0];
+  const product = db.prepare("SELECT * FROM productos WHERE id = ?").get(item.productoId);
   if (!product) {
     const error = new Error("No se pudo completar la venta: el producto no existe.");
     error.statusCode = 404;
@@ -179,22 +213,22 @@ export function createSale({ productoId, cantidad, usuarioId, client, tenantId }
     error.statusCode = 409;
     throw error;
   }
-  if (product.cantidad_stock < cantidad) {
+  if (product.cantidad_stock < item.cantidad) {
     const error = new Error(`No se pudo completar la venta: solo hay ${product.cantidad_stock} unidades disponibles.`);
     error.statusCode = 409;
     throw error;
   }
-  const total = product.precio * cantidad;
+  const total = product.precio * item.cantidad;
   let ventaId;
   try {
     db.exec("BEGIN");
     db.prepare("UPDATE productos SET cantidad_stock = cantidad_stock - ?, actualizado_en = CURRENT_TIMESTAMP WHERE id = ?")
-      .run(cantidad, productoId);
+      .run(item.cantidad, item.productoId);
     const sale = db.prepare("INSERT INTO ventas (producto_id, cantidad, precio_unitario, total, usuario_id) VALUES (?, ?, ?, ?, ?)")
-      .run(productoId, cantidad, product.precio, total, usuarioId);
+      .run(item.productoId, item.cantidad, product.precio, total, usuarioId);
     ventaId = sale.lastInsertRowid;
     db.prepare("INSERT INTO movimientos (producto_id, tipo, cantidad, usuario_id, nota) VALUES (?, 'venta', ?, ?, ?)")
-      .run(productoId, cantidad, usuarioId, `Venta #${ventaId}`);
+      .run(item.productoId, item.cantidad, usuarioId, `Venta #${ventaId}`);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
