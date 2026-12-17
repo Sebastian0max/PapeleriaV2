@@ -22,6 +22,7 @@ import {
   AlertTriangle
 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
+import { normalizeRoleId } from "./role-id.js";
 import "./styles.css";
 
 // Global error boundary to catch unexpected render errors
@@ -1257,7 +1258,7 @@ function UsersPanel({ token }) {
 
   async function create(event) {
     event.preventDefault();
-    await api(token, "/usuarios", { method: "POST", body: JSON.stringify({ ...form, rol_id: Number(form.rol_id) }) });
+    await api(token, "/usuarios", { method: "POST", body: JSON.stringify({ ...form, rol_id: normalizeRoleId(form.rol_id) }) });
     setForm({ usuario: "", password: "", rol_id: roles[0]?.id || "" });
     load();
   }
