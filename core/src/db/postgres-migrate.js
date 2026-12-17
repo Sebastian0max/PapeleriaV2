@@ -10,11 +10,11 @@ export async function runMigrationIfNeeded() {
 
     await client.query(schemaSQL);
     await client.query(rlsSQL);
-    await seedDefaultPermissions(client);
 
     const defaultSubdomain = process.env.DEFAULT_TENANT_SUBDOMAIN || "app";
     const defaultName = process.env.DEFAULT_TENANT_NAME || "Papelería";
     await provisionTenant(client, defaultSubdomain, defaultName);
+    await seedDefaultPermissions(client);
 
     await client.query("COMMIT");
     console.log("Postgres migration completed successfully");

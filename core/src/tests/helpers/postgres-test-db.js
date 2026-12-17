@@ -85,6 +85,16 @@ export async function resetTestDb() {
   };
 }
 
+export async function resetRawTestDb() {
+  const { closePool, getPool } = await import("../../db/postgres-connection.js");
+  await closePool();
+  const pool = getPool();
+  await pool.query("DROP SCHEMA IF EXISTS app CASCADE");
+  await pool.query("DROP SCHEMA public CASCADE");
+  await pool.query("CREATE SCHEMA public");
+  return pool;
+}
+
 export async function closeTestDb() {
   const { closePool } = await import("../../db/postgres-connection.js");
   await closePool();
