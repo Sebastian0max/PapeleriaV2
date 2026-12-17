@@ -34,7 +34,6 @@ export async function resetTestDb() {
   const pool = getPool();
   await pool.query(schemaSQL);
   await pool.query(`TRUNCATE TABLE ${TABLES.join(", ")} RESTART IDENTITY CASCADE`);
-  await pool.query("CREATE SCHEMA IF NOT EXISTS app");
   await pool.query(rlsSQL);
   await seedDefaultPermissions(pool);
 
