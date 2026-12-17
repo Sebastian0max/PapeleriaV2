@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { listTransactions, revertTransaction } from "../services/transactions-service.js";
+import { listTransactions, restoreTransaction, revertTransaction } from "../services/transactions-service.js";
 import { assertAdminPassword } from "../services/admin-confirmation-service.js";
 import { invalidateCache } from "../services/cache.js";
 
@@ -30,5 +30,13 @@ export async function transactionsRoutes(app) {
     invalidateCache(request.tenantId);
     const txId = request.client ? request.params.id : Number(request.params.id);
     return await revertTransaction({ movimientoId: txId, usuarioId: request.user.id, motivo }, { client: request.client, tenantId: request.tenantId });
+  });
+
+  app.post("/:id/restaurar", { preHandler: [app.requirePermission("ventas", "eliminar")] }, async (request) => {
+    const { password } = revertSchema.parse(request.body);
+    await assertAdminPassword(request.user.id, password, request.client, request.tenantId);
+    invalidateCache(request.tenantId);
+    const txId = request.client ? request.params.id : Number(request.params.id);
+    return await restoreTransaction({ movimientoId: txId, usuarioId: request.user.id }, { client: request.client, tenantId: request.tenantId });
   });
 }

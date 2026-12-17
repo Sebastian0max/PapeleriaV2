@@ -101,6 +101,74 @@ async function revertTransactionPostgres(client, tenantId, { movimientoId, usuar
   return { reverted: true };
 }
 
+async function restoreTransactionPostgres(client, tenantId, { movimientoId, usuarioId, motivo }) {
+  const { rows: txRow } = await client.query(
+    'SELECT * FROM transactions WHERE id = $1 AND tenant_id = $2 FOR UPDATE',
+    [movimientoId, tenantId]
+  );
+  const tx = txRow[0];
+  if (!tx) {
+    const error = new Error("Transacción no encontrada");
+    error.statusCode = 404;
+    throw error;
+  }
+  if (!tx.revertida) {
+    const error = new Error("La transacción no está cancelada");
+    error.statusCode = 409;
+    throw error;
+  }
+
+  let venta = null;
+  if (tx.tipo === 'venta' && tx.descripcion) {
+    const folio = String(tx.descripcion).replace(/^Venta\s+/, "");
+    if (folio && folio !== String(tx.descripcion)) {
+      const { rows: ventas } = await client.query(
+        'SELECT * FROM ventas WHERE tenant_id = $1 AND folio = $2 FOR UPDATE',
+        [tenantId, folio]
+      );
+      venta = ventas[0] || null;
+    }
+  }
+
+  if (tx.referencia_id && tx.referencia_tipo === 'producto') {
+    const delta = tx.tipo === 'venta' || tx.tipo === 'salida' ? -tx.monto : tx.monto;
+    const { rows: product } = await client.query(
+      'SELECT stock FROM productos WHERE id = $1 AND tenant_id = $2 FOR UPDATE',
+      [tx.referencia_id, tenantId]
+    );
+    if (!product[0] || Number(product[0].stock) + Number(delta) < 0) {
+      const error = new Error("No se pudo restaurar la transacción: stock insuficiente.");
+      error.statusCode = 409;
+      throw error;
+    }
+    await client.query(
+      `UPDATE productos SET stock = stock + $1, updated_at = NOW() WHERE id = $2 AND tenant_id = $3`,
+      [delta, tx.referencia_id, tenantId]
+    );
+  }
+
+  await client.query(
+    `UPDATE transactions SET revertida = false, revertida_por = NULL, motivo_reversion = NULL WHERE id = $1 AND tenant_id = $2`,
+    [movimientoId, tenantId]
+  );
+
+  if (venta && venta.estatus === 'anulada') {
+    const { rows: remaining } = await client.query(
+      `SELECT COUNT(*)::INTEGER AS pendientes FROM transactions
+       WHERE tenant_id = $1 AND descripcion = $2 AND revertida = TRUE`,
+      [tenantId, tx.descripcion]
+    );
+    if (Number(remaining[0]?.pendientes) === 0) {
+      await client.query(
+        `UPDATE ventas SET estatus = 'completada' WHERE id = $1 AND tenant_id = $2 AND estatus = 'anulada'`,
+        [venta.id, tenantId]
+      );
+    }
+  }
+
+  return { restored: true };
+}
+
 // ── Exported functions (dual-mode) ────────────────────────────────
 
 export function listTransactions(query = {}, { client, tenantId } = {}) {
@@ -117,6 +185,11 @@ export function listTransactions(query = {}, { client, tenantId } = {}) {
   if (fechaHasta) { sql += " AND m.fecha <= ?"; params.push(fechaHasta); }
   if (producto) { sql += " AND (p.nombre LIKE ? OR p.sku LIKE ? OR p.codigo_barras LIKE ?)"; params.push(`%${producto}%`, `%${producto}%`, `%${producto}%`); }
   if (tipo) { sql += " AND m.tipo = ?"; params.push(tipo); }
+  if (query.revertida === "1") {
+    sql += " AND m.revertida = 1";
+  } else if (query.revertida === "0") {
+    sql += " AND (m.revertida = 0 OR m.revertida IS NULL)";
+  }
   sql += " ORDER BY m.fecha DESC LIMIT ? OFFSET ?";
   params.push(Number(limit), Number(offset));
   return getDb().prepare(sql).all(...params);
@@ -154,6 +227,43 @@ export function revertTransaction({ movimientoId, usuarioId, motivo }, { client,
     throw error;
   }
   return { reverted: true };
+}
+
+export function restoreTransaction({ movimientoId, usuarioId }, { client, tenantId } = {}) {
+  if (client) return restoreTransactionPostgres(client, tenantId, { movimientoId, usuarioId });
+  const db = getDb();
+  const tx = db.prepare("SELECT * FROM movimientos WHERE id = ? AND en_papelera = 0").get(movimientoId);
+  if (!tx) {
+    const error = new Error("Transacción no encontrada");
+    error.statusCode = 404;
+    throw error;
+  }
+  if (!tx.revertida) {
+    const error = new Error("La transacción no está cancelada");
+    error.statusCode = 409;
+    throw error;
+  }
+  try {
+    db.exec("BEGIN");
+    if (tx.tipo === "venta") {
+      db.prepare("UPDATE productos SET cantidad_stock = cantidad_stock - ? WHERE id = ?")
+        .run(tx.cantidad, tx.producto_id);
+      const match = /Venta #(\d+)/.exec(tx.nota || "");
+      if (match) {
+        db.prepare("UPDATE ventas SET anulada = 0 WHERE id = ? AND anulada = 1").run(Number(match[1]));
+      }
+    } else if (tx.tipo === "entrada") {
+      db.prepare("UPDATE productos SET cantidad_stock = cantidad_stock + ? WHERE id = ?")
+        .run(tx.cantidad, tx.producto_id);
+    }
+    db.prepare("UPDATE movimientos SET revertida = 0, revertida_por = NULL, motivo_reversion = NULL WHERE id = ?")
+      .run(movimientoId);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  return { restored: true };
 }
 
 // ── Weekly purge: archive & delete old cancelled transactions ──────
