@@ -8,17 +8,21 @@ export async function reportsRoutes(app) {
     return cacheSet(request.tenantId, "reportes:stock", await getStockReport({ client: request.client, tenantId: request.tenantId }));
   });
 
-  app.get("/ganancias", { config: { cacheOnRequest: { key: (r) => `reportes:ganancias:${r.query.periodo || "mes"}` } }, preHandler: [app.requirePermission("reportes", "ver")] }, async (request) => {
-    const periodo = request.query.periodo || "mes";
+  const periodoDe = (request) => ["dia", "semana", "mes"].includes(request.query.periodo) ? request.query.periodo : "mes";
+
+  app.get("/ganancias", { config: { cacheOnRequest: { key: (r) => `reportes:ganancias:${periodoDe(r)}` } }, preHandler: [app.requirePermission("reportes", "ver")] }, async (request) => {
+    const periodo = periodoDe(request);
     const key = `reportes:ganancias:${periodo}`;
     const cached = cacheGet(request.tenantId, key);
     if (cached) return cached;
     return cacheSet(request.tenantId, key, await getProfitReport(periodo, { client: request.client, tenantId: request.tenantId }));
   });
 
-  app.get("/ganancias/evolucion", { config: { cacheOnRequest: { key: () => "reportes:ganancias:evolucion" } }, preHandler: [app.requirePermission("reportes", "ver")] }, async (request) => {
-    const cached = cacheGet(request.tenantId, "reportes:ganancias:evolucion");
+  app.get("/ganancias/evolucion", { config: { cacheOnRequest: { key: (r) => `reportes:ganancias:evolucion:${periodoDe(r)}` } }, preHandler: [app.requirePermission("reportes", "ver")] }, async (request) => {
+    const periodo = periodoDe(request);
+    const key = `reportes:ganancias:evolucion:${periodo}`;
+    const cached = cacheGet(request.tenantId, key);
     if (cached) return cached;
-    return cacheSet(request.tenantId, "reportes:ganancias:evolucion", await getProfitEvolution({ client: request.client, tenantId: request.tenantId }));
+    return cacheSet(request.tenantId, key, await getProfitEvolution(periodo, { client: request.client, tenantId: request.tenantId }));
   });
 }

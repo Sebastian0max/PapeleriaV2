@@ -106,8 +106,7 @@ async function getStockReportPostgres(client, tenantId) {
 }
 
 async function getProfitReportPostgres(client, tenantId, periodo) {
-  const days = periodo === "dia" ? 1 : periodo === "semana" ? 7 : 30;
-  const interval = `${days} days`;
+  const periodStart = periodo === "dia" ? DAY_START : periodo === "semana" ? WEEK_START : MONTH_START;
 
   const summaryRes = await client.query(
     `SELECT COALESCE(SUM(vd.subtotal - (vd.cantidad * COALESCE(NULLIF(vd.costo_unitario, 0), p.precio_compra))), 0)::NUMERIC(14,2) AS "totalGanancia",
@@ -115,8 +114,8 @@ async function getProfitReportPostgres(client, tenantId, periodo) {
        FROM ventas_detalle vd
        JOIN productos p ON p.id = vd.producto_id
        JOIN ventas v ON v.id = vd.venta_id
-       WHERE vd.tenant_id = $1 AND v.created_at >= NOW() - $2::INTERVAL AND ${SALE_FILTER}`,
-    [tenantId, interval]
+       WHERE vd.tenant_id = $1 AND v.created_at ${LOCAL} >= ${periodStart} AND ${SALE_FILTER}`,
+    [tenantId]
   );
   const productsRes = await client.query(
     `SELECT p.id, p.nombre,
@@ -131,19 +130,19 @@ async function getProfitReportPostgres(client, tenantId, periodo) {
        FROM ventas_detalle vd
        JOIN productos p ON p.id = vd.producto_id
        JOIN ventas v ON v.id = vd.venta_id
-       WHERE vd.tenant_id = $1 AND v.created_at >= NOW() - $2::INTERVAL AND ${SALE_FILTER}
+       WHERE vd.tenant_id = $1 AND v.created_at ${LOCAL} >= ${periodStart} AND ${SALE_FILTER}
        GROUP BY p.id, p.nombre, COALESCE(NULLIF(vd.costo_unitario, 0), p.precio_compra)
        ORDER BY ganancia_total DESC`,
-    [tenantId, interval]
+    [tenantId]
   );
   const estimatedRes = await client.query(
     `SELECT EXISTS (
          SELECT 1 FROM ventas_detalle vd
          JOIN ventas v ON v.id = vd.venta_id
-         WHERE vd.tenant_id = $1 AND v.created_at >= NOW() - $2::INTERVAL AND ${SALE_FILTER}
+         WHERE vd.tenant_id = $1 AND v.created_at ${LOCAL} >= ${periodStart} AND ${SALE_FILTER}
            AND COALESCE(vd.costo_unitario, 0) = 0
        ) AS estimados`,
-    [tenantId, interval]
+    [tenantId]
   );
 
   const summary = summaryRes.rows[0] || {};
@@ -160,15 +159,16 @@ async function getProfitReportPostgres(client, tenantId, periodo) {
   };
 }
 
-async function getProfitEvolutionPostgres(client, tenantId) {
+async function getProfitEvolutionPostgres(client, tenantId, periodo) {
+  const periodStart = periodo === "dia" ? DAY_START : periodo === "semana" ? WEEK_START : MONTH_START;
   const { rows } = await client.query(
-    `SELECT DATE(v.created_at) AS dia,
+    `SELECT DATE(v.created_at ${LOCAL}) AS dia,
             COALESCE(SUM(vd.subtotal - (vd.cantidad * COALESCE(NULLIF(vd.costo_unitario, 0), p.precio_compra))), 0) AS ganancia
      FROM ventas_detalle vd
      JOIN productos p ON p.id = vd.producto_id
      JOIN ventas v ON v.id = vd.venta_id
-     WHERE vd.tenant_id = $1 AND v.created_at >= NOW() - INTERVAL '30 days' AND ${SALE_FILTER}
-     GROUP BY DATE(v.created_at) ORDER BY dia`,
+     WHERE vd.tenant_id = $1 AND v.created_at ${LOCAL} >= ${periodStart} AND ${SALE_FILTER}
+     GROUP BY DATE(v.created_at ${LOCAL}) ORDER BY dia`,
     [tenantId]
   );
   return rows;
@@ -287,12 +287,13 @@ export function getProfitReport(periodo = "mes", { client, tenantId } = {}) {
   };
 }
 
-export function getProfitEvolution({ client, tenantId } = {}) {
-  if (client) return getProfitEvolutionPostgres(client, tenantId);
+export function getProfitEvolution(periodo = "mes", { client, tenantId } = {}) {
+  if (client) return getProfitEvolutionPostgres(client, tenantId, periodo);
+  const rango = periodo === "dia" ? 1 : periodo === "semana" ? 7 : 30;
   return getDb().prepare(`
     SELECT DATE(v.fecha) AS dia, SUM((v.precio_unitario - p.costo) * v.cantidad) AS ganancia
     FROM ventas v JOIN productos p ON p.id = v.producto_id
-    WHERE v.anulada = 0 AND julianday('now') - julianday(v.fecha) <= 30
+    WHERE v.anulada = 0 AND julianday('now') - julianday(v.fecha) <= ?
     GROUP BY DATE(v.fecha) ORDER BY dia
-  `).all();
+  `).all(rango);
 }
