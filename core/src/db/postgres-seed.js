@@ -19,6 +19,10 @@ export async function seedDefaultPermissions(client) {
     ["clientes_crear", "Crear clientes"],
     ["clientes_editar", "Editar clientes"],
     ["clientes_eliminar", "Eliminar clientes"],
+    ["stock_ver", "Ver stock"],
+    ["stock_crear", "Crear movimientos de stock"],
+    ["stock_editar", "Editar movimientos de stock"],
+    ["stock_eliminar", "Eliminar movimientos de stock"],
     ["ventas_ver", "Ver ventas"],
     ["ventas_crear", "Crear ventas"],
     ["ventas_editar", "Editar ventas"],
@@ -39,7 +43,12 @@ export async function seedDefaultPermissions(client) {
     ["config_ver", "Ver configuración"],
     ["config_editar", "Editar configuración"],
     ["importar", "Importar datos"],
+    ["importacion_ver", "Ver importaciones"],
+    ["importacion_crear", "Crear importaciones"],
+    ["importacion_editar", "Editar importaciones"],
+    ["importacion_eliminar", "Eliminar importaciones"],
     ["exportar", "Exportar datos"],
+    ["exportar_ver", "Ver exportaciones"],
     ["backup_crear", "Crear backups"],
     ["backup_restaurar", "Restaurar backups"],
     ["auditoria_ver", "Ver auditoría"],
@@ -53,4 +62,13 @@ export async function seedDefaultPermissions(client) {
       [codigo, descripcion]
     );
   }
+
+  await client.query(`
+    INSERT INTO rol_permisos (tenant_id, rol_id, permiso_id)
+    SELECT r.tenant_id, r.id, p.id
+    FROM roles r
+    CROSS JOIN permisos p
+    WHERE r.nombre = 'admin'
+    ON CONFLICT DO NOTHING
+  `);
 }

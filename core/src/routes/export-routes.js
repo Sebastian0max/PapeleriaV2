@@ -8,7 +8,7 @@ async function queryAll(client, tenantId, sql, params) {
 }
 
 export async function exportRoutes(app) {
-  app.get("/productos", { preHandler: [app.authenticate] }, async (request, reply) => {
+  app.get("/productos", { preHandler: [app.requirePermission("exportar", "ver")] }, async (request, reply) => {
     const productos = await queryAll(request.client, request.tenantId,
       request.client
         ? `SELECT p.id, p.nombre, p.stock AS cantidad_stock, p.precio_venta AS precio, p.stock_minimo, p.codigo AS codigo_barras, p.sku, p.categoria FROM productos p WHERE p.tenant_id = $1 ORDER BY p.nombre`
@@ -27,7 +27,7 @@ export async function exportRoutes(app) {
       .header("Content-Disposition", "attachment; filename=productos.xlsx").send(buf);
   });
 
-  app.get("/ventas", { preHandler: [app.authenticate] }, async (request, reply) => {
+  app.get("/ventas", { preHandler: [app.requirePermission("exportar", "ver")] }, async (request, reply) => {
     const ventas = await queryAll(request.client, request.tenantId,
       request.client
         ? `SELECT v.id, v.folio, p.nombre AS producto, vd.cantidad, vd.precio_unitario, vd.subtotal AS total, v.created_at AS fecha, u.nombre AS vendedor FROM ventas v JOIN ventas_detalle vd ON vd.venta_id = v.id JOIN productos p ON p.id = vd.producto_id LEFT JOIN users u ON u.id = v.user_id WHERE v.tenant_id = $1 AND v.estatus = 'completada' ORDER BY v.created_at DESC`
@@ -46,7 +46,7 @@ export async function exportRoutes(app) {
       .header("Content-Disposition", "attachment; filename=ventas.xlsx").send(buf);
   });
 
-  app.get("/reportes", { preHandler: [app.authenticate] }, async (request, reply) => {
+  app.get("/reportes", { preHandler: [app.requirePermission("exportar", "ver")] }, async (request, reply) => {
     const hoy = new Date().toISOString().split("T")[0];
     const semana = new Date(Date.now() - 7 * 864e5).toISOString().split("T")[0];
     let ventasHoy, ventasSemana;
@@ -74,7 +74,7 @@ export async function exportRoutes(app) {
       .header("Content-Disposition", "attachment; filename=reportes.xlsx").send(buf);
   });
 
-  app.get("/productos/pdf", { preHandler: [app.authenticate] }, async (request, reply) => {
+  app.get("/productos/pdf", { preHandler: [app.requirePermission("exportar", "ver")] }, async (request, reply) => {
     const productos = await queryAll(request.client, request.tenantId,
       request.client
         ? `SELECT p.id, p.nombre, p.stock AS cantidad_stock, p.precio_venta AS precio, p.precio_compra AS costo FROM productos p WHERE p.tenant_id = $1 ORDER BY p.nombre`
@@ -86,7 +86,7 @@ export async function exportRoutes(app) {
       .header("Content-Disposition", "attachment; filename=productos.pdf").send(buf);
   });
 
-  app.get("/ventas/pdf", { preHandler: [app.authenticate] }, async (request, reply) => {
+  app.get("/ventas/pdf", { preHandler: [app.requirePermission("exportar", "ver")] }, async (request, reply) => {
     const ventas = await queryAll(request.client, request.tenantId,
       request.client
         ? `SELECT v.id, p.nombre AS producto, vd.cantidad, vd.precio_unitario, vd.subtotal AS total, TO_CHAR(v.created_at, 'YYYY-MM-DD HH24:MI') AS fecha FROM ventas v JOIN ventas_detalle vd ON vd.venta_id = v.id JOIN productos p ON p.id = vd.producto_id WHERE v.tenant_id = $1 AND v.estatus = 'completada' ORDER BY v.created_at DESC LIMIT 500`
@@ -98,7 +98,7 @@ export async function exportRoutes(app) {
       .header("Content-Disposition", "attachment; filename=ventas.pdf").send(buf);
   });
 
-  app.get("/ganancias", { preHandler: [app.authenticate] }, async (request, reply) => {
+  app.get("/ganancias", { preHandler: [app.requirePermission("exportar", "ver")] }, async (request, reply) => {
     const periodo = request.query.periodo || "dia";
     const hoy = new Date().toISOString().split("T")[0];
     const inicio = periodo === "semana" ? new Date(Date.now() - 7 * 864e5).toISOString().split("T")[0]
