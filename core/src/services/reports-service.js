@@ -22,7 +22,7 @@ async function getStockReportPostgres(client, tenantId) {
   const totals = await client.query(
     `SELECT COUNT(*)::INTEGER AS total_productos,
             COALESCE(SUM(stock), 0) AS stock_total,
-            COUNT(*) FILTER (WHERE stock <= stock_minimo AND activo = TRUE)::INTEGER AS productos_bajos
+            COUNT(*) FILTER (WHERE stock <= GREATEST(stock_minimo, 5) AND activo = TRUE)::INTEGER AS productos_bajos
      FROM productos WHERE tenant_id = $1 AND activo = TRUE`,
     [tenantId]
   );
@@ -87,7 +87,7 @@ async function getStockReportPostgres(client, tenantId) {
     [tenantId]
   );
   const bajoStock = await client.query(
-    `SELECT id, nombre, stock AS cantidad_stock FROM productos WHERE tenant_id = $1 AND activo = TRUE AND stock > 0 AND stock <= stock_minimo ORDER BY nombre`,
+    `SELECT id, nombre, stock AS cantidad_stock FROM productos WHERE tenant_id = $1 AND activo = TRUE AND stock > 0 AND stock <= GREATEST(stock_minimo, 5) ORDER BY nombre`,
     [tenantId]
   );
 

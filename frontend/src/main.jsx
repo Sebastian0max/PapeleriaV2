@@ -722,7 +722,7 @@ function InventarioView({ products, lowStockCount, outOfStockCount, search, setS
 
   const filtered = products.filter(p => {
     const s = Number(p.cantidad_stock) || 0;
-    const m = p.stock_minimo ?? 0;
+    const m = Number(p.stock_minimo) > 0 ? Number(p.stock_minimo) : 5;
     const term = search.trim().toLowerCase();
     const matchTerm = !term
       || p.nombre?.toLowerCase().includes(term)
@@ -737,7 +737,7 @@ function InventarioView({ products, lowStockCount, outOfStockCount, search, setS
 
   function stockState(p) {
     const s = Number(p.cantidad_stock) || 0;
-    const m = p.stock_minimo ?? 0;
+    const m = Number(p.stock_minimo) > 0 ? Number(p.stock_minimo) : 5;
     if (s <= 0) return { label: "Agotado", cls: "stock-out" };
     if (s <= m) return { label: "Pocas unidades", cls: "stock-low" };
     return { label: "Disponible", cls: "stock-ok" };

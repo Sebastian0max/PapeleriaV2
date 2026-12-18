@@ -37,12 +37,12 @@ async function listProductsPostgres(client, tenantId, search) {
     `SELECT * FROM productos
      WHERE tenant_id = $1 AND activo = TRUE
        AND ($2 = '%%' OR nombre ILIKE $2 OR codigo ILIKE $2)
-     ORDER BY (stock <= 0) DESC, (stock > 0 AND stock <= stock_minimo) DESC, nombre ASC`,
+     ORDER BY (stock <= 0) DESC, (stock > 0 AND stock <= GREATEST(stock_minimo, 5)) DESC, nombre ASC`,
     [tenantId, term]
   );
   const { rows: counts } = await client.query(
     `SELECT COUNT(*) FILTER (WHERE stock <= 0)::INTEGER AS out_of_stock_count,
-            COUNT(*) FILTER (WHERE stock > 0 AND stock <= stock_minimo)::INTEGER AS low_stock_count
+            COUNT(*) FILTER (WHERE stock > 0 AND stock <= GREATEST(stock_minimo, 5))::INTEGER AS low_stock_count
      FROM productos WHERE tenant_id = $1 AND activo = TRUE`,
     [tenantId]
   );
