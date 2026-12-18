@@ -3,134 +3,121 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Manual de Usuario - Papelería</title>
+<title>Manual de uso - Papelería</title>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
-body { font-family: Arial, sans-serif; color: #222; line-height: 1.7; max-width: 800px; margin: 0 auto; padding: 40px 24px; }
-h1 { font-size: 26px; text-align: center; margin-bottom: 4px; }
-.sub { text-align: center; color: #666; font-size: 14px; margin-bottom: 32px; }
-h2 { font-size: 18px; margin: 28px 0 12px; border-bottom: 2px solid #ddd; padding-bottom: 6px; }
-h3 { font-size: 15px; margin: 18px 0 6px; color: #444; }
-p, li { font-size: 14px; margin-bottom: 8px; }
-ul { padding-left: 20px; margin-bottom: 14px; }
-.note { background: #fff3cd; border-left: 4px solid #ffc107; padding: 10px 14px; font-size: 13px; border-radius: 4px; margin: 14px 0; }
-.step { background: #f5f5f5; border-radius: 6px; padding: 12px 16px; margin: 10px 0; }
-.step strong { display: block; margin-bottom: 4px; }
-.screenshot { background: #e9ecef; border-radius: 6px; padding: 20px; text-align: center; color: #888; font-size: 13px; margin: 10px 0; border: 1px dashed #ccc; }
-.alert { background: #f8d7da; border-left: 4px solid #dc3545; padding: 10px 14px; font-size: 13px; border-radius: 4px; margin: 14px 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1f2623; background: #faf9f6; line-height: 1.65; font-size: 17px; }
+.page { max-width: 860px; margin: 0 auto; padding: 40px 24px 56px; }
+h1 { font-size: 34px; line-height: 1.15; margin-bottom: 6px; }
+.sub { color: #58605c; margin-bottom: 28px; font-size: 16px; }
+h2 { font-size: 22px; margin: 28px 0 12px; padding-bottom: 8px; border-bottom: 1px solid #e3e1da; }
+p, li { margin-bottom: 10px; }
+ul { padding-left: 22px; margin-bottom: 8px; }
+.step { background: #ffffff; border: 1px solid #e3e1da; border-radius: 10px; padding: 14px 16px; margin: 10px 0; }
+.step strong { display: block; margin-bottom: 4px; color: #1f2623; }
+.note { background: #fbf4e6; border: 1px solid #ecdcb7; color: #6a4307; padding: 12px 14px; border-radius: 8px; margin: 14px 0; font-size: 15px; }
+.small { color: #58605c; font-size: 14px; }
+hr { border: 0; border-top: 1px solid #e3e1da; margin: 28px 0 14px; }
 @media print {
-  body { padding: 20px; font-size: 12px; }
-  h1 { font-size: 22px; }
-  h2 { font-size: 15px; margin-top: 18px; }
-  p, li { font-size: 11px; }
-  .screenshot { display: none; }
-  .no-print { display: none; }
+  body { background: #fff; font-size: 12pt; }
+  .page { padding: 0; max-width: none; }
+  .step { break-inside: avoid; }
 }
 </style>
 </head>
 <body>
+  <main class="page">
+    <h1>Manual de uso</h1>
+    <p class="sub">Sistema de inventario y ventas para papelería.</p>
 
-<h1>📋 Manual de Uso Rápido</h1>
-<p class="sub">Sistema de Inventario y Ventas — Papelería</p>
+    <h2>Acceso</h2>
+    <div class="step">
+      <strong>Ingresar</strong>
+      Escribe tu usuario y contraseña y presiona Entrar. Si el servidor tarda en responder la primera vez, espera unos segundos.
+    </div>
+    <p>El sistema muestra solo las opciones disponibles para tu rol. Un vendedor ve Vender y Ventas de hoy. Un administrador ve Vender, Inventario, Historial, Ganancias y Más.</p>
 
-<div class="alert"><strong>Importante:</strong> Todos los precios y costos se manejan en pesos. Usa solo números enteros (sin decimales).</div>
+    <h2>Vender</h2>
+    <div class="step">
+      <strong>1. Buscar productos</strong>
+      Usa el buscador para encontrar un producto por nombre o código.
+    </div>
+    <div class="step">
+      <strong>2. Agregar al carrito</strong>
+      Presiona Agregar en cada producto. Puedes agregar varios productos distintos en la misma venta.
+    </div>
+    <div class="step">
+      <strong>3. Ajustar cantidades</strong>
+      En la sección Venta actual usa los botones − y + para cambiar la cantidad de cada producto. El total se actualiza automáticamente.
+    </div>
+    <div class="step">
+      <strong>4. Confirmar la venta</strong>
+      Revisa el total y presiona Confirmar venta. La venta se registra en una sola operación y el stock se descuenta.
+    </div>
+    <p class="note">Si no hay unidades suficientes, el sistema no permitirá completar la venta.</p>
 
-<h2>1️⃣ Cómo agregar un producto</h2>
-<div class="step">
-<strong>Paso 1:</strong> Ve a la pestaña <strong>Inventario</strong>.
-</div>
-<div class="step">
-<strong>Paso 2:</strong> Llena el formulario gris de arriba:
-  <ul>
-    <li><strong>Nombre</strong> — el nombre del producto (ej. "Bolígrafo azul")</li>
-    <li><strong>Unidades</strong> — cuántos tienes en existencia</li>
-    <li><strong>Precio</strong> — a cuánto los vendes</li>
-    <li><strong>Costo</strong> — cuánto te costó a ti cada unidad (opcional, pero importante para ver ganancias)</li>
-  </ul>
-</div>
-<div class="step">
-<strong>Paso 3:</strong> Presiona el botón ➕ (agregar). El producto aparecerá en la tabla.
-</div>
+    <h2>Ventas de hoy</h2>
+    <p>Esta vista muestra las ventas registradas durante el día actual. Incluye producto, cantidad, total y hora. También muestra el total vendido en el día.</p>
 
-<h2>2️⃣ Cómo hacer una venta</h2>
-<div class="step">
-<strong>Paso 1:</strong> Ve a la pestaña <strong>Transacciones</strong> → sección <strong>Vender</strong>.
-</div>
-<div class="step">
-<strong>Paso 2:</strong> Busca el producto en el menú desplegable y selecciónalo.
-</div>
-<div class="step">
-<strong>Paso 3:</strong> Escribe la cantidad. El sistema calculará el total automáticamente.
-</div>
-<div class="step">
-<strong>Paso 4:</strong> Presiona <strong>Vender</strong>. El stock se descuenta al instante.
-</div>
-<div class="note"><strong>Nota:</strong> Si vendes por debajo del costo, el sistema mostrará una alerta roja. Si el margen de ganancia es menor al 10%, mostrará una alerta amarilla.</div>
+    <h2>Inventario</h2>
+    <div class="step">
+      <strong>Buscar y filtrar</strong>
+      Busca por nombre o código. Usa los filtros Todos, Pocas unidades y Agotados para revisar el estado del inventario.
+    </div>
+    <div class="step">
+      <strong>Orden de la lista</strong>
+      Los productos con pocas unidades y los agotados aparecen primero para facilitar la reposición.
+    </div>
+    <div class="step">
+      <strong>Producto nuevo</strong>
+      Presiona Producto nuevo, completa nombre, unidades, costo y precio, y guarda.
+    </div>
+    <div class="step">
+      <strong>Llegó mercancía</strong>
+      En la fila del producto presiona Llegó mercancía, indica la cantidad que llegó y confirma. El sistema registra la entrada en el inventario.
+    </div>
+    <div class="step">
+      <strong>Editar un producto</strong>
+      Toca un producto para abrir su detalle. Allí puedes actualizar unidades, costo o precio y guardar los cambios.
+    </div>
 
-<h2>3️⃣ Cómo ver ganancias</h2>
-<div class="step">
-<strong>Paso 1:</strong> Ve a la pestaña <strong>Ganancias</strong>.
-</div>
-<div class="step">
-<strong>Paso 2:</strong> Selecciona el período: <strong>Día</strong>, <strong>Semana</strong> o <strong>Mes</strong>.
-</div>
-<div class="step">
-<strong>Paso 3:</strong> La tabla muestra cada producto con su costo, venta, ganancia por unidad, margen % y ganancia total generada.
-</div>
-<p><strong>Colores:</strong><br>🔴 Rojo = pérdida (vendiendo por debajo del costo)<br>🟡 Amarillo = margen menor al 10%<br>⚪ Sin color = margen saludable</p>
-<p>El <strong>gráfico</strong> de la derecha muestra la evolución de ganancias diarias de los últimos 30 días.</p>
+    <h2>Historial</h2>
+    <p>El historial muestra movimientos y ventas. Puedes filtrar por fechas, producto y estado.</p>
+    <ul>
+      <li><strong>Todas:</strong> movimientos vigentes.</li>
+      <li><strong>Ventas:</strong> solo ventas vigentes.</li>
+      <li><strong>Canceladas:</strong> movimientos anulados.</li>
+    </ul>
+    <div class="step">
+      <strong>Anular venta</strong>
+      Presiona Anular venta en el movimiento correspondiente. El sistema pedirá la contraseña de administrador y un motivo opcional.
+    </div>
+    <div class="step">
+      <strong>Restaurar</strong>
+      En la vista Canceladas, presiona Restaurar para volver a dejar activo un movimiento anulado. También requiere contraseña de administrador.
+    </div>
 
-<h2>4️⃣ Cómo anular una venta</h2>
-<div class="step">
-<strong>Paso 1:</strong> En Transacciones, busca la venta en la tabla de Ventas Recientes.
-</div>
-<div class="step">
-<strong>Paso 2:</strong> Presiona el botón 🔄 (revertir). La venta se marcará como anulada y el stock se restablecerá.
-</div>
-<div class="note"><strong>Nota:</strong> Las ventas anuladas no se consideran en los reportes de ganancias.</div>
+    <h2>Ganancias</h2>
+    <p>La vista de ganancias muestra el resultado del negocio por periodo.</p>
+    <ul>
+      <li><strong>Día:</strong> resumen del día.</li>
+      <li><strong>Semana:</strong> resumen de la semana.</li>
+      <li><strong>Mes:</strong> resumen del mes.</li>
+    </ul>
+    <p>Incluye ganancia, ingresos, una tabla por producto con costo, precio, cantidad, margen y ganancia, y un gráfico de evolución diaria. Si algún producto no tiene costo registrado, la pantalla mostrará un aviso de que la ganancia puede estar estimada.</p>
 
-<h2>5️⃣ Cómo exportar datos</h2>
-<div class="step">
-<strong>Paso 1:</strong> En la barra superior, presiona el botón ⬇️ (descargar).
-</div>
-<div class="step">
-<strong>Paso 2:</strong> Selecciona qué quieres exportar:
-  <ul>
-    <li><strong>Productos (Excel/PDF)</strong> — lista completa del inventario</li>
-    <li><strong>Ventas (Excel/PDF)</strong> — historial de ventas</li>
-    <li><strong>Reportes (Excel)</strong> — resumen de ventas del día y la semana</li>
-  </ul>
-</div>
+    <h2>Más</h2>
+    <p>Desde Más, el administrador puede administrar funciones avanzadas:</p>
+    <ul>
+      <li><strong>Usuarios y roles:</strong> crear usuarios, desactivar usuarios y ajustar permisos.</li>
+      <li><strong>Exportación:</strong> descargar productos, ventas, ganancias o reportes en Excel.</li>
+      <li><strong>Importación:</strong> revisar y cargar productos desde un archivo CSV o Excel usando la plantilla.</li>
+      <li><strong>Bitácora:</strong> consultar cambios realizados por importaciones.</li>
+      <li><strong>Papelera:</strong> restaurar productos eliminados o purgar antiguos.</li>
+    </ul>
 
-<h2>6️⃣ Cómo editar un producto</h2>
-<div class="step">
-<strong>Paso 1:</strong> En Inventario, busca el producto en la tabla.
-</div>
-<div class="step">
-<strong>Paso 2:</strong> Presiona el botón ✏️ (lápiz) a la derecha del producto.
-</div>
-<div class="step">
-<strong>Paso 3:</strong> Cambia los campos que necesites (nombre, stock, precio, costo).
-</div>
-<div class="step">
-<strong>Paso 4:</strong> Presiona <strong>Guardar</strong>.
-</div>
-
-<h2>7️⃣ Cómo ajustar stock (entradas/salidas)</h2>
-<div class="step">
-<strong>Paso 1:</strong> En Inventario, busca el producto.
-</div>
-<div class="step">
-<strong>Paso 2:</strong> Presiona ➕ (entrada) o ➖ (salida).
-</div>
-<div class="step">
-<strong>Paso 3:</strong> Escribe la cantidad y confirma.
-</div>
-<p>Esto registra un movimiento sin crear una venta (útil para mermas, ajustes, o inventario inicial).</p>
-
-<hr style="margin: 30px 0 14px;">
-<p style="text-align:center;font-size:12px;color:#888;">Papelería — Sistema de Inventario — v1.0</p>
-<p style="text-align:center;font-size:10px;color:#aaa;" class="no-print">Presiona Ctrl+P para imprimir o guardar como PDF</p>
-
+    <hr>
+    <p class="small">Papelería. Manual de uso.</p>
+  </main>
 </body>
 </html>
