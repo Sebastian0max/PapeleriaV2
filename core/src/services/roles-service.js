@@ -19,6 +19,10 @@ async function listPermissionsPostgres(client) {
   return rows;
 }
 
+function normalizePermissionCodes(permisos) {
+  return (permisos || []).map((permiso) => String(permiso).replace(":", "_"));
+}
+
 async function createRolePostgres(client, tenantId, { nombre, permisos }) {
   const { rows } = await client.query(
     `INSERT INTO roles (tenant_id, nombre) VALUES ($1, $2) RETURNING *`,
@@ -27,7 +31,7 @@ async function createRolePostgres(client, tenantId, { nombre, permisos }) {
   if (permisos && permisos.length > 0) {
     const permRows = await client.query(
       `SELECT id FROM permisos WHERE codigo = ANY($1)`,
-      [permisos]
+      [normalizePermissionCodes(permisos)]
     );
     for (const perm of permRows.rows) {
       await client.query(

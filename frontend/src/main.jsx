@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { normalizeRoleId } from "./role-id.js";
+import { hasPermission, normalizePermissionKey, permissionKey, permissionParts } from "./permissions.js";
 import "./styles.css";
 
 class ErrorBoundary extends React.Component {
@@ -288,10 +289,9 @@ const VIEW_TITLES = {
 
 function Dashboard({ session, onLogout }) {
   const token = session.token;
-  const permissions = session.user.permisos || [];
   const role = session.user.rol;
   const isVendedor = role === "vendedor";
-  const can = useCallback((key) => role === "admin" || permissions.includes(key), [permissions, role]);
+  const can = useCallback((key) => hasPermission(session.user, key), [session.user]);
   const canAdmin = useCallback((key) => role === "admin" && can(key), [can, role]);
 
   const defaultView = "vender";
@@ -1495,10 +1495,11 @@ function RolesPanel({ token }) {
     }
   }
 
-  const modules = [...new Set(permissions.map((item) => item.modulo))];
+  const modules = [...new Set(permissions.map((item) => permissionParts(item)[0]).filter(Boolean))];
   const toggle = (key) => {
-    const current = new Set(selected.permisos || []);
-    current.has(key) ? current.delete(key) : current.add(key);
+    const normalizedKey = normalizePermissionKey(key);
+    const current = new Set((selected.permisos || []).map(normalizePermissionKey));
+    current.has(normalizedKey) ? current.delete(normalizedKey) : current.add(normalizedKey);
     setSelected({ ...selected, permisos: [...current] });
   };
 
@@ -1514,8 +1515,9 @@ function RolesPanel({ token }) {
         {selected && <div className="permissions">
           <label>Nombre del rol<input name="rol-nombre" value={selected.nombre} onChange={(e) => setSelected({ ...selected, nombre: e.target.value })} /></label>
           {modules.map((modulo) => <div className="perm-row" key={modulo}><strong>{modulo}</strong>{ACTIONS.map((accion) => {
-            const key = `${modulo}:${accion}`;
-            return <label key={key}><input name={"perm-" + key} type="checkbox" checked={(selected.permisos || []).includes(key)} onChange={() => toggle(key)} />{accion}</label>;
+            const key = permissionKey(modulo, accion);
+            const checked = (selected.permisos || []).map(normalizePermissionKey).includes(key);
+            return <label key={key}><input name={"perm-" + key} type="checkbox" checked={checked} onChange={() => toggle(key)} />{accion}</label>;
           })}</div>)}
           <button className="btn-primary" onClick={save}>Guardar rol</button>
         </div>}
