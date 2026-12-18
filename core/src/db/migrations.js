@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
 
 const PERMISSIONS = [
   "productos:ver", "productos:crear", "productos:editar", "productos:eliminar",
@@ -143,8 +144,13 @@ export function runMigrations(db) {
 
   const count = db.prepare("SELECT COUNT(*) AS total FROM usuarios").get().total;
   if (count === 0) {
+    const generatedPassword = !process.env.DEFAULT_ADMIN_PASSWORD;
+    const password = process.env.DEFAULT_ADMIN_PASSWORD || randomBytes(18).toString("base64url");
     db.prepare("INSERT INTO usuarios (usuario, password_hash, rol) VALUES (?, ?, ?)")
-      .run("admin", bcrypt.hashSync("admin123", 10), "admin");
+      .run("admin", bcrypt.hashSync(password, 10), "admin");
+    if (generatedPassword) {
+      console.log(`[bootstrap] Contraseña inicial para admin: ${password} Guárdala; no se volverá a mostrar.`);
+    }
   }
   seedRolesAndPermissions(db);
   backfillUsersAndProducts(db);

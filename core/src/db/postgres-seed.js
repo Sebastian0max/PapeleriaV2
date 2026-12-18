@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
 
 const SELLER_PERMISSIONS = ["productos_ver", "ventas_ver", "ventas_crear"];
 const INVENTORY_PERMISSIONS = [
@@ -33,14 +34,18 @@ export async function provisionTenant(client, subdomain, nombre) {
       [tenantId]
     );
     const username = process.env.DEFAULT_ADMIN_USERNAME || "admin";
-    const password = process.env.DEFAULT_ADMIN_PASSWORD || "admin123";
+    const generatedPassword = !process.env.DEFAULT_ADMIN_PASSWORD;
+    const password = process.env.DEFAULT_ADMIN_PASSWORD || randomBytes(18).toString("base64url");
     const passwordHash = bcrypt.hashSync(password, 10);
-    await client.query(
+    const inserted = await client.query(
       `INSERT INTO users (tenant_id, username, password_hash, nombre, rol_id)
        VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (tenant_id, username) DO NOTHING`,
       [tenantId, username, passwordHash, "Administrador", adminRoles[0]?.id || null]
     );
+    if (generatedPassword && inserted.rowCount > 0) {
+      console.log(`[bootstrap] Contraseña inicial para ${username}: ${password} Guárdala; no se volverá a mostrar.`);
+    }
   }
 
   return tenantId;
