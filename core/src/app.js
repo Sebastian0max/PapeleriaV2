@@ -21,6 +21,14 @@ import { registerErrorHandler } from "./services/error-handler.js";
 
 const isPostgres = !!process.env.SUPABASE_DATABASE_URL;
 
+function parseCorsOrigins() {
+  const origins = String(process.env.CORS_ORIGINS || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  return origins.length > 0 ? origins : false;
+}
+
 function registerRoutes(instance) {
   instance.register(authRoutes, { prefix: "/auth" });
   instance.register(exportRoutes, { prefix: "/exportar" });
@@ -37,7 +45,7 @@ export function buildApp() {
   const app = Fastify({ logger: true });
 
   app.register(cors, {
-    origin: true,
+    origin: parseCorsOrigins(),
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
   });
   app.register(jwt, { secret: config.jwtSecret });
