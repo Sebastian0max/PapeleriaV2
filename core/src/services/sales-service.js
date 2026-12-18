@@ -122,10 +122,33 @@ async function listSalesPostgres(client, tenantId) {
      WHERE v.tenant_id = $1 AND v.estatus = 'completada'
      ORDER BY v.created_at DESC
      LIMIT 100`,
-    [tenantId]
-  );
-  return rows.map(mapVentaRow);
-}
+     [tenantId]
+   );
+   const ventaIds = rows.map((row) => row.id);
+   const detallesByVenta = new Map();
+   if (ventaIds.length > 0) {
+     const { rows: detalles } = await client.query(
+       `SELECT vd.venta_id, vd.producto_id, p.nombre AS producto_nombre, vd.cantidad, vd.precio_unitario, vd.subtotal
+        FROM ventas_detalle vd
+        JOIN productos p ON p.id = vd.producto_id AND p.tenant_id = vd.tenant_id
+        WHERE vd.tenant_id = $1 AND vd.venta_id = ANY($2)
+        ORDER BY vd.venta_id, p.nombre`,
+       [tenantId, ventaIds]
+     );
+     for (const detalle of detalles) {
+       const lines = detallesByVenta.get(detalle.venta_id) || [];
+       lines.push({
+         producto_id: detalle.producto_id,
+         producto_nombre: detalle.producto_nombre,
+         cantidad: Number(detalle.cantidad),
+         precio_unitario: Number(detalle.precio_unitario),
+         subtotal: Number(detalle.subtotal)
+       });
+       detallesByVenta.set(detalle.venta_id, lines);
+     }
+   }
+   return rows.map((row) => ({ ...mapVentaRow(row), detalles: detallesByVenta.get(row.id) || [] }));
+ }
 
 async function deleteSalePostgres(client, tenantId, ventaId, usuarioId) {
   const { rows: venta } = await client.query(

@@ -666,21 +666,39 @@ function VenderView({ token, products, canCrear, onDone }) {
 function VentasHoyView({ sales }) {
   const today = todayBogota();
   const todays = (sales || []).filter(s => saleDateBogota(s.fecha) === today);
-  const total = todays.reduce((sum, s) => sum + (Number(s.total) || 0), 0);
+  const lines = todays.flatMap(s => {
+    if (Array.isArray(s.detalles) && s.detalles.length > 0) {
+      return s.detalles.map(d => ({
+        key: `${s.id}-${d.producto_id}`,
+        fecha: s.fecha,
+        producto: d.producto_nombre || "Producto",
+        cantidad: d.cantidad,
+        total: d.subtotal
+      }));
+    }
+    return [{
+      key: String(s.id),
+      fecha: s.fecha,
+      producto: s.producto_nombre || "Producto",
+      cantidad: s.cantidad,
+      total: s.total
+    }];
+  });
+  const total = lines.reduce((sum, line) => sum + (Number(line.total) || 0), 0);
 
   return (
     <section className="panel">
       <div className="panel-head">
         <div>
           <h2>Ventas de hoy</h2>
-          <p className="muted">{today} · {todays.length} venta{todays.length === 1 ? "" : "s"}</p>
+          <p className="muted">{today} · {lines.length} producto{lines.length === 1 ? "" : "s"} vendido{lines.length === 1 ? "" : "s"}</p>
         </div>
         <div className="today-total">
           <span>Total del día</span>
           <strong>${total.toLocaleString("es-CO")}</strong>
         </div>
       </div>
-      {todays.length === 0 ? (
+      {lines.length === 0 ? (
         <p className="muted empty-note">Todavía no hay ventas registradas hoy.</p>
       ) : (
         <div className="table-card">
@@ -695,12 +713,12 @@ function VentasHoyView({ sales }) {
                 </tr>
               </thead>
               <tbody>
-                {todays.map(s => (
-                  <tr key={s.id}>
-                    <td>{saleTimeBogota(s.fecha)}</td>
-                    <td><strong>{s.producto_nombre || "Producto"}</strong></td>
-                    <td>{s.cantidad}</td>
-                    <td>${Number(s.total || 0).toLocaleString("es-CO")}</td>
+                {lines.map(line => (
+                  <tr key={line.key}>
+                    <td>{saleTimeBogota(line.fecha)}</td>
+                    <td><strong>{line.producto}</strong></td>
+                    <td>{line.cantidad}</td>
+                    <td>${Number(line.total || 0).toLocaleString("es-CO")}</td>
                   </tr>
                 ))}
               </tbody>
