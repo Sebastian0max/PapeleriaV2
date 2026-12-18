@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createProduct, deleteProduct, listProducts, listTrashProducts, restoreProduct, purgeOldTrash, updateProduct, updateProductImage, updateStock } from "../services/products-service.js";
 import { cacheGet, cacheSet, invalidateCache } from "../services/cache.js";
+import { hasPermission } from "../services/permissions-service.js";
 
 const productSchema = z.object({
   nombre: z.string().min(1),
@@ -25,10 +26,20 @@ export async function productRoutes(app) {
   app.get("/", { config: { cacheOnRequest: { key: (r) => `productos:list:${r.query.search || ""}` } }, preHandler: [app.requirePermission("productos", "ver")] }, async (request) => {
     const searchKey = request.query.search || "";
     const key = `productos:list:${searchKey}`;
-    const cached = cacheGet(request.tenantId, key);
-    if (cached) return cached;
-    const products = await listProducts({ search: searchKey, client: request.client, tenantId: request.tenantId });
-    return cacheSet(request.tenantId, key, request.client ? products : { products });
+    const canSeeCost = await hasPermission(request.user.id, "reportes", "ver", { client: request.client, tenantId: request.tenantId });
+    let result = cacheGet(request.tenantId, key);
+    if (!result) {
+      const products = await listProducts({ search: searchKey, client: request.client, tenantId: request.tenantId });
+      result = cacheSet(request.tenantId, key, request.client ? products : { products });
+    }
+    if (canSeeCost) return result;
+    return {
+      ...result,
+      products: (result.products || []).map((product) => {
+        const { costo, precio_compra, ...visible } = product;
+        return visible;
+      })
+    };
   });
 
   app.post("/", { preHandler: [app.requireAdminPermission("productos", "crear")] }, async (request) => {
