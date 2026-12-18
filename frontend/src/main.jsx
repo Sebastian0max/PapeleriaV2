@@ -1258,54 +1258,72 @@ function Ganancias({ token, onExportError }) {
   );
 }
 function Config({ token, can, user, onExportError, onImported }) {
+  const [section, setSection] = useState("");
   function dl(path, filename) { downloadExcel(token, path, filename, onExportError); }
+
+  const sections = [
+    can("usuarios:ver") && { id: "usuarios", label: "Usuarios" },
+    can("roles:ver") && { id: "roles", label: "Roles" },
+    can("importacion:ver") && { id: "importacion", label: "Importación" },
+    { id: "exportacion", label: "Exportación" },
+    can("productos:eliminar") && { id: "papelera", label: "Papelera" },
+    { id: "ayuda", label: "Ayuda" }
+  ].filter(Boolean);
+
   return (
     <section className="panel cfg-page">
       <div className="panel-head">
         <div>
           <h2>Más</h2>
-          <p className="muted">Funciones de administración: usuarios, roles, importación, auditoría y exportación.</p>
+          <p className="muted">Elige una sección. Cada una carga solo cuando la abres.</p>
         </div>
       </div>
 
-      <div className="cfg-list">
-        <h3 className="cfg-sec">Cuenta</h3>
-        <div className="cfg-row">
-          <span><strong>{user?.usuario}</strong><small>Rol: {user?.rol}</small></span>
-        </div>
+      <nav className="tabs cfg-menu" aria-label="Secciones de Más">
+        {sections.map(item => (
+          <button key={item.id} className={section === item.id ? "active" : ""} onClick={() => setSection(item.id)}>{item.label}</button>
+        ))}
+      </nav>
 
-        {can("usuarios:ver") && (
+      <div className="cfg-list">
+        {section === "usuarios" && can("usuarios:ver") && (
           <div className="cfg-block"><UsersPanel token={token} /></div>
         )}
-        {can("roles:ver") && (
+        {section === "roles" && can("roles:ver") && (
           <div className="cfg-block"><RolesPanel token={token} /></div>
         )}
-
-        <h3 className="cfg-sec">Datos</h3>
-        <div className="cfg-row">
-          <span><strong>Exportar</strong><small>Descarga información en Excel.</small></span>
-          <span className="cfg-exports">
-            <button className="btn-ghost" onClick={() => dl("/exportar/productos", "productos.xlsx")}>Productos</button>
-            <button className="btn-ghost" onClick={() => dl("/exportar/ventas", "ventas.xlsx")}>Ventas</button>
-            <button className="btn-ghost" onClick={() => dl("/exportar/ganancias", "ganancias.xlsx")}>Ganancias</button>
-            <button className="btn-ghost" onClick={() => dl("/exportar/reportes", "reportes.xlsx")}>Reportes</button>
-          </span>
-        </div>
-
-        {can("importacion:ver") && (
-          <div className="cfg-block"><ImportPanel token={token} onImported={onImported} /></div>
+        {section === "importacion" && can("importacion:ver") && (
+          <>
+            <div className="cfg-block"><ImportPanel token={token} onImported={onImported} /></div>
+            <div className="cfg-block"><ImportLogPanel token={token} /></div>
+          </>
         )}
-        {can("importacion:ver") && (
-          <div className="cfg-block"><ImportLogPanel token={token} /></div>
+        {section === "exportacion" && (
+          <div className="cfg-row">
+            <span><strong>Exportar</strong><small>Descarga información en Excel.</small></span>
+            <span className="cfg-exports">
+              <button className="btn-ghost" onClick={() => dl("/exportar/productos", "productos.xlsx")}>Productos</button>
+              <button className="btn-ghost" onClick={() => dl("/exportar/ventas", "ventas.xlsx")}>Ventas</button>
+              <button className="btn-ghost" onClick={() => dl("/exportar/ganancias", "ganancias.xlsx")}>Ganancias</button>
+              <button className="btn-ghost" onClick={() => dl("/exportar/reportes", "reportes.xlsx")}>Reportes</button>
+            </span>
+          </div>
         )}
-        {can("productos:eliminar") && (
+        {section === "papelera" && can("productos:eliminar") && (
           <div className="cfg-block"><TrashPanel token={token} /></div>
         )}
-
-        <div className="cfg-row">
-          <span><strong>Manual de uso</strong><small>Guía rápida de la aplicación.</small></span>
-          <button className="btn-ghost" onClick={() => window.open("/manual.html", "_blank")}><FileText size={16} /> Abrir manual</button>
-        </div>
+        {section === "ayuda" && (
+          <>
+            <div className="cfg-row">
+              <span><strong>{user?.usuario}</strong><small>Rol: {user?.rol}</small></span>
+            </div>
+            <div className="cfg-row">
+              <span><strong>Manual de uso</strong><small>Guía rápida de la aplicación.</small></span>
+              <button className="btn-ghost" onClick={() => window.open("/manual.html", "_blank")}><FileText size={16} /> Abrir manual</button>
+            </div>
+          </>
+        )}
+        {section === "" && <p className="muted empty-note">Selecciona una sección para ver su contenido.</p>}
       </div>
     </section>
   );
