@@ -2,18 +2,22 @@
 
 Este documento describe el despliegue del backend en Render y del frontend en Cloudflare Pages. No despliegues sin respaldo de la base de datos.
 
-## 0. Antes de desplegar
+## 0. Antes de publicar, en este orden
 
-1. Haz respaldo o snapshot de la base PostgreSQL de producción.
-2. Confirma que estás en la rama correcta: `feat/plan-papeleria`.
-3. Corre las pruebas del backend:
+1. **Respaldo de Supabase.** Haz respaldo o snapshot de la base de producción. Si el proyecto está pausado, reactívalo primero y revisa si ese era el problema del `/health`.
+2. **Logs de Render.** Pega el último error de arranque/deploy, sin contraseñas ni la URL de la base. El código nuevo no arregla por sí solo un servidor que no responde: al arrancar se ejecuta la migración antes de `listen`, así que si Postgres está pausado o inaccesible, el proceso nunca llega a escuchar y `/health` no responde.
+3. **Variables en Render.** Define `JWT_SECRET`, `DEFAULT_ADMIN_PASSWORD` solo si la base está vacía, y `CORS_ORIGINS` con el dominio exacto de Cloudflare Pages.
+4. **Orden de despliegue.** Despliega primero el backend y después el frontend.
+5. **Prueba real pequeña.** Antes de dar acceso a empleados, haz una venta real pequeña (por ejemplo, un lapicero), anúlala/restaura si aplica y confirma stock, “Ventas de hoy” e Historial.
+
+Después corre las pruebas locales:
 
 ```bash
 npm test --prefix core
 npm run build --prefix frontend
 ```
 
-4. Anota el commit que vas a desplegar:
+Anota el commit que vas a desplegar:
 
 ```bash
 git log --oneline -1
