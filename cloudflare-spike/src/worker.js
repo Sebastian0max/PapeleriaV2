@@ -100,6 +100,62 @@ async function tenantIsolation(env) {
   }
 }
 
+async function sale10(env) {
+  const tenantId = env.SPIKE_TENANT_ID || "spike-tenant";
+  const t0 = performance.now();
+  let queries = 0;
+  let waitMs = 0;
+  const sql = postgres(connectionString(env), { max: 1, prepare: false });
+  const q = async (fn) => {
+    const start = performance.now();
+    const result = await fn();
+    waitMs += performance.now() - start;
+    queries += 1;
+    return result;
+  };
+  try {
+    await q(() => sql`CREATE TABLE IF NOT EXISTS spike_products_10 (code text primary key, stock int not null)`);
+    await q(() => sql`CREATE TABLE IF NOT EXISTS spike_sales_10 (id serial primary key, tenant text not null, total int not null)`);
+    await q(() => sql`CREATE TABLE IF NOT EXISTS spike_details_10 (id serial primary key, sale_id int not null references spike_sales_10(id), code text not null, qty int not null, subtotal int not null)`);
+    await q(() => sql`INSERT INTO spike_products_10 (code, stock) VALUES ${sql([...Array(10).keys()].map((i) => [`SPIKE10-${i + 1}`, 10]))} ON CONFLICT (code) DO NOTHING`);
+    await q(() => sql`UPDATE spike_products_10 SET stock = 10 WHERE code LIKE 'SPIKE10-%'`);
+    const setupQueries = queries;
+
+    const saleId = await sql.begin(async (tx) => {
+      const tq = (fn) => q(fn);
+      await tq(() => tx`SELECT set_config('app.tenant_id', ${tenantId}, true)`);
+      const products = await tq(() => tx`SELECT code, stock FROM spike_products_10 WHERE code LIKE 'SPIKE10-%' ORDER BY code FOR UPDATE`);
+      if (products.length !== 10 || products.some((product) => product.stock < 1)) {
+        throw new Error("spike stock insuficiente");
+      }
+      const inserted = await tq(() => tx`INSERT INTO spike_sales_10 (tenant, total) VALUES (${tenantId}, ${550}) RETURNING id`);
+      const newSaleId = inserted[0].id;
+      for (const [index, product] of products.entries()) {
+        const qty = index === 9 ? 1 : 1;
+        const subtotal = (index + 1) * 10;
+        await tq(() => tx`UPDATE spike_products_10 SET stock = stock - ${qty} WHERE code = ${product.code}`);
+        await tq(() => tx`INSERT INTO spike_details_10 (sale_id, code, qty, subtotal) VALUES (${newSaleId}, ${product.code}, ${qty}, ${subtotal})`);
+      }
+      return newSaleId;
+    });
+
+    const totalMs = roundMs(t0);
+    return {
+      ok: true,
+      saleId,
+      items: 10,
+      queries: { setup: setupQueries, transaction: queries - setupQueries, total: queries },
+      steps: {
+        wallMs: totalMs,
+        waitApproxMs: Math.round(waitMs * 10) / 10,
+        cpuApproxMs: Math.round(Math.max(0, totalMs - waitMs) * 10) / 10
+      }
+    };
+  } finally {
+    await sql.end({ timeout: 2 }).catch(() => {});
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -112,6 +168,9 @@ export default {
       }
       if (url.pathname === "/api/tenant-isolation") {
         return Response.json(await tenantIsolation(env));
+      }
+      if (url.pathname === "/api/sale-10") {
+        return Response.json(await sale10(env));
       }
       return Response.json({ message: "Not Found" }, { status: 404 });
     } catch (err) {
