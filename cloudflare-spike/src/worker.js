@@ -71,6 +71,35 @@ async function pingDb(env) {
   }
 }
 
+async function tenantIsolation(env) {
+  const firstTenant = env.SPIKE_TENANT_ID || "tenant-a-spike";
+  const secondTenant = "tenant-b-spike";
+  const sql = postgres(connectionString(env), { max: 1, prepare: false });
+  try {
+    const firstSetting = await sql.begin(async (tx) => {
+      await tx`SELECT set_config('app.tenant_id', ${firstTenant}, true)`;
+      const rows = await tx`SELECT current_setting('app.tenant_id', true) AS v`;
+      return rows[0].v;
+    });
+    const second = await sql.begin(async (tx) => {
+      const beforeRows = await tx`SELECT current_setting('app.tenant_id', true) AS v`;
+      await tx`SELECT set_config('app.tenant_id', ${secondTenant}, true)`;
+      const afterRows = await tx`SELECT current_setting('app.tenant_id', true) AS v`;
+      return { before: beforeRows[0].v, after: afterRows[0].v };
+    });
+    const pass = firstSetting === firstTenant && second.before === "" && second.after === secondTenant;
+    return {
+      ok: pass,
+      firstTenantSetting: firstSetting,
+      leakedTenantSettingBeforeSecondSet: second.before,
+      secondTenantSetting: second.after,
+      pass
+    };
+  } finally {
+    await sql.end({ timeout: 2 }).catch(() => {});
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -80,6 +109,9 @@ export default {
       }
       if (url.pathname === "/api/ping-db") {
         return Response.json(await pingDb(env));
+      }
+      if (url.pathname === "/api/tenant-isolation") {
+        return Response.json(await tenantIsolation(env));
       }
       return Response.json({ message: "Not Found" }, { status: 404 });
     } catch (err) {
