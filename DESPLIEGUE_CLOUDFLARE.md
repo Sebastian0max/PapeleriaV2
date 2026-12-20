@@ -40,6 +40,88 @@ npx --prefix frontend wrangler deploy
 3. Confirma que las peticiones van a Render (`VITE_API_URL`) y que no hay error de CORS en consola/red.
 4. Haz una venta pequeña de prueba.
 
+## Prueba en la nube antes de migrar rutas — Worker mínimo + Hyperdrive
+
+Hay un spike versionado en `cloudflare-spike/` con solo dos rutas:
+
+- `GET /api/health` → `{ "ok": true, "service": "papeleria-api-spike" }`
+- `GET /api/ping-db` → ejecuta `SELECT 1` dentro de una transacción con `set_config('app.tenant_id', ..., true)` y un login de prueba con bcrypt; devuelve tiempos de conexión, transacción, hash/compare bcrypt y total.
+
+No migres más rutas hasta tener las medidas reales de este spike desplegado en workers.dev.
+
+### Qué cadena de conexión usar: pooler transaccional
+
+Para Hyperdrive usa la cadena del **pooler transaccional** de Supabase (normalmente puerto `6543`, host `*.pooler.supabase.com`), no la directa `5432`, salvo que la directa sea alcanzable y la uses conscientemente en modo sesión.
+
+Por qué:
+
+- Hyperdrive ya agrupa conexiones hacia el origen; el pooler de Supabase garantiza alcance IPv4 y límites de conexiones en proyectos serverless.
+- Nuestro uso es por request con transacción corta; `set_config(..., true)` es local a la transacción, así que no depende de estado de sesión.
+- El spike usa `postgres.js` con `prepare: false`, compatible con pooling transaccional.
+
+No pegues la cadena real en el repo, chats ni logs. Ejecútala solo en tu terminal.
+
+### Comandos exactos para crear Hyperdrive y desplegar el spike
+
+En la cuenta de Supabase, abre **Connect** y copia la URI del pooler transaccional. Si necesitas el tenant real para la prueba, en SQL Editor ejecuta:
+
+```sql
+select id from tenants where subdomain = 'app';
+```
+
+En tu terminal:
+
+```bash
+cd cloudflare-spike
+npm install
+npx wrangler login
+
+npx wrangler hyperdrive create papeleria-supabase \
+  --connection-string "postgresql://postgres.<PROJECT_REF>:<PASSWORD>@<REGION>.pooler.supabase.com:6543/postgres?sslmode=require" \
+  --update-config
+```
+
+`--update-config` reemplaza el placeholder `REPLACE_WITH_HYPERDRIVE_ID` en `cloudflare-spike/wrangler.toml` por el ID creado. No subas ese archivo si tu flujo lo deja con datos sensibles; el ID no es secreto, pero la cadena sí vive solo en Hyperdrive, no en el repo.
+
+Configura los secretos/valores de la prueba:
+
+```bash
+npx wrangler secret put SPIKE_TENANT_ID
+npx wrangler secret put SPIKE_TEST_PASSWORD
+```
+
+- `SPIKE_TENANT_ID`: el UUID anterior.
+- `SPIKE_TEST_PASSWORD`: una clave de prueba desechable solo para medir bcrypt en el spike. No la uses como clave real de un usuario.
+
+Despliega y prueba:
+
+```bash
+npx wrangler dev
+# en otra terminal, con el dev local:
+curl http://127.0.0.1:8788/api/health
+curl http://127.0.0.1:8788/api/ping-db
+
+npx wrangler deploy
+curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/health
+curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/ping-db
+```
+
+Pásame solo el JSON de `/api/ping-db` (sin secretos). Con esos tiempos decidimos si seguimos con Workers o pasamos a Containers.
+
+### Si se filtra un secreto
+
+- **Secreto de Worker (`wrangler secret`)**: rota de inmediato con otro `wrangler secret put <NOMBRE>` y redespliega/prueba. Para `JWT_SECRET`, asumir que todas las sesiones quedan invalidadas.
+- **Cadena de Hyperdrive o password de Supabase**: trátala como comprometida aunque la borres del repo. Restablece la contraseña de la base en Supabase y actualiza Hyperdrive:
+
+```bash
+npx wrangler hyperdrive update <HYPERDRIVE_ID> \
+  --connection-string "postgresql://postgres.<PROJECT_REF>:<NUEVO_PASSWORD>@<REGION>.pooler.supabase.com:6543/postgres?sslmode=require"
+npx wrangler deploy
+curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/ping-db
+```
+
+- **Si se filtró `JWT_SECRET`**: `npx wrangler secret put JWT_SECRET` con un valor nuevo y largo; todos tendrán que volver a entrar.
+
 ## Objetivo final — Un solo Worker
 
 Cuando se apruebe la Fase B:
