@@ -170,6 +170,36 @@ curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/tenant-isolatio
 
 - **Si se filtró `JWT_SECRET`**: `npx wrangler secret put JWT_SECRET` con un valor nuevo y largo; todos tendrán que volver a entrar.
 
+## Presupuesto del plan gratis: 10 ms de CPU por petición
+
+En Workers Free, Cloudflare limita cada petición a **10 ms de tiempo de CPU**. Esperar a la base de datos, a Hyperdrive o a una llamada externa no cuenta como CPU; sí cuenta el JavaScript ejecutado. Cada ruta nueva debe medirse en `wrangler tail` y en el dashboard de Cloudflare: si una ruta pasa de 10 ms de CPU, se reporta con la causa antes de seguir.
+
+### Qué esperar del spike desplegado en gratis
+
+- `/api/ping-db` con `bcryptjs`: en local, un hash/compare con coste 10 tomó ~115–140 ms de CPU. Eso es más de diez veces el presupuesto gratis, así que en la nube debe esperarse el error **1102** (“Worker exceeded resource limits”) de forma consistente, aunque una petición aislada pueda pasar por la tolerancia ocasional de Cloudflare. No se diseña sobre esa tolerancia.
+- `/api/sale-10`: una venta transaccional de 10 productos ejecuta **23 consultas dentro de la transacción** (`set_config` 1 + `SELECT ... FOR UPDATE` 1 + encabezado 1 + 10 `UPDATE` de stock + 10 `INSERT` de detalle). La primera corrida suma 5 consultas de preparación de tablas del spike. El trabajo de CPU del Worker es mínimo porque casi todo el tiempo es espera a PostgreSQL/Hyperdrive.
+
+Límite de subrequests en gratis: 50 subrequests externos por petición y 1.000 subrequests a servicios internos. Las consultas a Hyperdrive tienen su propia cuota diaria en gratis (100.000 consultas/día) y se comportan como servicio interno/binding, no como 50 `fetch()` externos; aun así, por diseño cada ruta debe mantenerse en 50 sentencias o menos por petición. La venta de 10 productos, con 23 sentencias en transacción, cabe en ese presupuesto.
+
+### Excel: se mueve al navegador
+
+La lectura y generación de archivos Excel se hacen en el frontend con `xlsx` en el navegador:
+
+- Importación: el navegador lee el Excel/CSV y envía filas en JSON al Worker. El servidor sigue validando en la vista previa y en la confirmación (duplicados, precios, stock, permisos y reglas de negocio) antes de escribir.
+- Exportación: el servidor devuelve datos en JSON; el navegador genera el `.xlsx`.
+
+Así el Worker no parsea ni genera binarios Excel y no consume CPU de parsing en cada petición.
+
+### bcrypt no cabe en gratis: propuesta sin cambiar claves todavía
+
+No se cambia el sistema de claves sin aprobación. Opciones:
+
+1. **PBKDF2 con Web Crypto nativo** y resets forzados en el corte: al migrar, cada usuario restablece su clave y se guarda con PBKDF2 (sal individual, iteraciones medidas para quedar bajo 10 ms, formato con algoritmo/iteraciones/sal). Riesgo en sencillo: si alguien roba la base, podrá probar claves más rápido que con un bcrypt fuerte; por eso exige claves largas/únicas, rate limit y secreto adicional del servidor. Ventaja: no necesitas verificar bcrypt viejos en el Worker.
+2. **Rehash progresivo**: verificar una vez con el backend viejo y reemplazar el hash al entrar. Es más cómodo, pero exige tocar el backend actual y mantener doble verificación durante la transición.
+3. **Bajar rondas de bcrypt**: incluso con rondas bajas seguiría cerca o sobre 10 ms y debilita la protección; no recomendado.
+
+Recomendación: decidir entre (1) resets forzados en el corte o (2) rehash progresivo antes de migrar login. Hasta esa aprobación, el spike solo mide; no se toca ninguna clave.
+
 ## Objetivo final — Un solo Worker
 
 Cuando se apruebe la Fase B:
