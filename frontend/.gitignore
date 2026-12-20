@@ -1,4 +1,5 @@
 .vercel
 .env.local
+.wrangler
 
 .vercel
