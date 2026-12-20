@@ -42,28 +42,72 @@ npx --prefix frontend wrangler deploy
 
 ## Prueba en la nube antes de migrar rutas — Worker mínimo + Hyperdrive
 
-Hay un spike versionado en `cloudflare-spike/` con solo dos rutas:
+Hay un spike versionado en `cloudflare-spike/` con solo tres rutas:
 
 - `GET /api/health` → `{ "ok": true, "service": "papeleria-api-spike" }`
 - `GET /api/ping-db` → ejecuta `SELECT 1` dentro de una transacción con `set_config('app.tenant_id', ..., true)` y un login de prueba con bcrypt; devuelve tiempos de conexión, transacción, hash/compare bcrypt y total.
+- `GET /api/tenant-isolation` → confirma que el `set_config` de una transacción/petición no se filtra a la siguiente: debe devolver `pass: true`, `leakedTenantSettingBeforeSecondSet: ""`.
 
 No migres más rutas hasta tener las medidas reales de este spike desplegado en workers.dev.
 
-### Qué cadena de conexión usar: pooler transaccional
+### Qué cadena de conexión usar, en este orden
 
-Para Hyperdrive usa la cadena del **pooler transaccional** de Supabase (normalmente puerto `6543`, host `*.pooler.supabase.com`), no la directa `5432`, salvo que la directa sea alcanzable y la uses conscientemente en modo sesión.
+Prueba las cadenas en este orden exacto y detente en la primera que pase `/api/ping-db` y `/api/tenant-isolation`:
 
-Por qué:
+1. **Conexión directa de Supabase** — `db.<PROJECT_REF>.supabase.co:5432`, usuario `postgres`. Es la opción que indica la guía de Hyperdrive de Cloudflare.
+2. **Pooler en modo sesión** — `<REGION>.pooler.supabase.com:5432`, usuario `postgres.<PROJECT_REF>`.
+3. **Pooler de transacciones** — `<REGION>.pooler.supabase.com:6543`, usuario `postgres.<PROJECT_REF>`, solo si las dos anteriores fallan.
 
-- Hyperdrive ya agrupa conexiones hacia el origen; el pooler de Supabase garantiza alcance IPv4 y límites de conexiones en proyectos serverless.
-- Nuestro uso es por request con transacción corta; `set_config(..., true)` es local a la transacción, así que no depende de estado de sesión.
-- El spike usa `postgres.js` con `prepare: false`, compatible con pooling transaccional.
+El pooler transaccional queda tercero porque reutiliza conexiones entre clientes y no garantiza estado de sesión; nuestro `set_config(..., true)` es local a la transacción y el spike usa `prepare: false`, pero aun así prefierelo solo como fallback.
 
-No pegues la cadena real en el repo, chats ni logs. Ejecútala solo en tu terminal.
+No pegues la cadena real en el repo, chats ni logs. Ejecútala solo en tu terminal. Agrega `--caching-disabled` al crear/actualizar Hyperdrive para este spike: sin eso, un `SELECT` puede venir de caché de Hyperdrive y enmascarar tiempos o el valor de `current_setting`.
+
+### Cómo reconocer cada error
+
+| Síntoma en `/api/ping-db` o en logs de `wrangler` | Causa probable | Qué hacer |
+|---|---|---|
+| `ENOTFOUND`, `EHOSTUNREACH`, `ECONNREFUSED` o timeout al conectar a `db.<ref>.supabase.co:5432` | La directa solo resuelve por IPv6 o no es alcanzable desde Hyperdrive | Pasa al pooler de sesión `5432` |
+| `password authentication failed for user "postgres"` **en el pooler** | Usuario del pooler incompleto: en pooler debe ser `postgres.<PROJECT_REF>`, no solo `postgres` | Corrige la cadena del pooler: usuario `postgres.<PROJECT_REF>` |
+| `password authentication failed` también en la directa | Password incorrecta o fue restablecida en Supabase | Restablece/copia la password actual de la base y actualiza Hyperdrive |
+| `SSL` / `certificate verify failed` / `server does not support SSL` | Falta exigir SSL o la cadena no lo pide | Usa `?sslmode=require` en la cadena y `--sslmode require` al crear/actualizar Hyperdrive |
+| `prepared statement "..." does not exist` solo en el pooler `6543` | El pooler transaccional no conserva prepared statements entre clientes | Ya estás en fallback: el spike usa `prepare: false`; si persiste en la API real, vuelve al pooler de sesión `5432` |
+| `tenantSetting` vacío en `/api/ping-db` pero `pass:false` en `/api/tenant-isolation` | La caché de Hyperdrive o el fallback de `DATABASE_URL` están tapando la consulta real | Crea/actualiza Hyperdrive con `--caching-disabled` y revisa que no estés pegándole al `wrangler dev` local sino al `workers.dev` desplegado |
+
+### Recrear el Hyperdrive con otra cadena
+
+Si una cadena falla, no pelees con la misma config: actualiza el mismo Hyperdrive a la siguiente cadena.
+
+```bash
+cd cloudflare-spike
+
+# Opción A: actualizar el ID existente a la cadena 2 (pooler sesión)
+npx wrangler hyperdrive update <HYPERDRIVE_ID> \
+  --connection-string "postgresql://postgres.<PROJECT_REF>:<PASSWORD>@<REGION>.pooler.supabase.com:5432/postgres?sslmode=require" \
+  --sslmode require --caching-disabled
+
+# Opción B: actualizar a la cadena 3 (pooler transacciones) solo si la 2 falla
+npx wrangler hyperdrive update <HYPERDRIVE_ID> \
+  --connection-string "postgresql://postgres.<PROJECT_REF>:<PASSWORD>@<REGION>.pooler.supabase.com:6543/postgres?sslmode=require" \
+  --sslmode require --caching-disabled
+
+npx wrangler deploy
+curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/ping-db
+curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/tenant-isolation
+```
+
+Si el ID quedó mal creado, bórralo y créalo de nuevo:
+
+```bash
+npx wrangler hyperdrive delete <HYPERDRIVE_ID>
+npx wrangler hyperdrive create papeleria-supabase \
+  --connection-string "postgresql://postgres:<PASSWORD>@db.<PROJECT_REF>.supabase.co:5432/postgres?sslmode=require" \
+  --sslmode require --caching-disabled --update-config
+npx wrangler deploy
+```
 
 ### Comandos exactos para crear Hyperdrive y desplegar el spike
 
-En la cuenta de Supabase, abre **Connect** y copia la URI del pooler transaccional. Si necesitas el tenant real para la prueba, en SQL Editor ejecuta:
+En la cuenta de Supabase, abre **Connect** y copia primero la URI directa. Si necesitas el tenant real para la prueba, en SQL Editor ejecuta:
 
 ```sql
 select id from tenants where subdomain = 'app';
@@ -77,8 +121,8 @@ npm install
 npx wrangler login
 
 npx wrangler hyperdrive create papeleria-supabase \
-  --connection-string "postgresql://postgres.<PROJECT_REF>:<PASSWORD>@<REGION>.pooler.supabase.com:6543/postgres?sslmode=require" \
-  --update-config
+  --connection-string "postgresql://postgres:<PASSWORD>@db.<PROJECT_REF>.supabase.co:5432/postgres?sslmode=require" \
+  --sslmode require --caching-disabled --update-config
 ```
 
 `--update-config` reemplaza el placeholder `REPLACE_WITH_HYPERDRIVE_ID` en `cloudflare-spike/wrangler.toml` por el ID creado. No subas ese archivo si tu flujo lo deja con datos sensibles; el ID no es secreto, pero la cadena sí vive solo en Hyperdrive, no en el repo.
@@ -100,13 +144,15 @@ npx wrangler dev
 # en otra terminal, con el dev local:
 curl http://127.0.0.1:8788/api/health
 curl http://127.0.0.1:8788/api/ping-db
+curl http://127.0.0.1:8788/api/tenant-isolation
 
 npx wrangler deploy
 curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/health
 curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/ping-db
+curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/tenant-isolation
 ```
 
-Pásame solo el JSON de `/api/ping-db` (sin secretos). Con esos tiempos decidimos si seguimos con Workers o pasamos a Containers.
+Pásame solo los JSON de `/api/ping-db` y `/api/tenant-isolation` (sin secretos). Con esos tiempos decidimos si seguimos con Workers o pasamos a Containers.
 
 ### Si se filtra un secreto
 
@@ -115,9 +161,11 @@ Pásame solo el JSON de `/api/ping-db` (sin secretos). Con esos tiempos decidimo
 
 ```bash
 npx wrangler hyperdrive update <HYPERDRIVE_ID> \
-  --connection-string "postgresql://postgres.<PROJECT_REF>:<NUEVO_PASSWORD>@<REGION>.pooler.supabase.com:6543/postgres?sslmode=require"
+  --connection-string "<CADENA_NUEVA_CON_NUEVO_PASSWORD>" \
+  --sslmode require --caching-disabled
 npx wrangler deploy
 curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/ping-db
+curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/tenant-isolation
 ```
 
 - **Si se filtró `JWT_SECRET`**: `npx wrangler secret put JWT_SECRET` con un valor nuevo y largo; todos tendrán que volver a entrar.
