@@ -1,0 +1,9 @@
+name = "papeleria-api-spike"
+main = "src/worker.js"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "REPLACE_WITH_HYPERDRIVE_ID"
+localConnectionString = "postgres://postgres:papdev@127.0.0.1:55432/papeleria_dev"

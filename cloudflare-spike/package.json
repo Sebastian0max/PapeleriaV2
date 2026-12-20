@@ -1,0 +1,16 @@
+{
+  "name": "papeleria-cloudflare-spike",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8788",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "postgres": "^3.4.5"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0"
+  }
+}
