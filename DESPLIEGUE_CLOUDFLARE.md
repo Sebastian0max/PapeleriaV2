@@ -42,11 +42,12 @@ npx --prefix frontend wrangler deploy
 
 ## Prueba en la nube antes de migrar rutas — Worker mínimo + Hyperdrive
 
-Hay un spike versionado en `cloudflare-spike/` con solo tres rutas:
+Hay un spike versionado en `cloudflare-spike/` con solo cuatro rutas:
 
 - `GET /api/health` → `{ "ok": true, "service": "papeleria-api-spike" }`
 - `GET /api/ping-db` → ejecuta `SELECT 1` dentro de una transacción con `set_config('app.tenant_id', ..., true)` y un login de prueba con bcrypt; devuelve tiempos de conexión, transacción, hash/compare bcrypt y total.
 - `GET /api/tenant-isolation` → confirma que el `set_config` de una transacción/petición no se filtra a la siguiente: debe devolver `pass: true`, `leakedTenantSettingBeforeSecondSet: ""`.
+- `GET /api/sale-10` → venta simulada de 10 productos en una transacción con consultas en bloque (5 sentencias en la transacción).
 
 No migres más rutas hasta tener las medidas reales de este spike desplegado en workers.dev.
 
@@ -107,52 +108,64 @@ npx wrangler deploy
 
 ### Comandos exactos para crear Hyperdrive y desplegar el spike
 
-En la cuenta de Supabase, abre **Connect** y copia primero la URI directa. Si necesitas el tenant real para la prueba, en SQL Editor ejecuta:
-
-```sql
-select id from tenants where subdomain = 'app';
-```
-
-En tu terminal:
+En tu terminal, dentro de `cloudflare-spike/`:
 
 ```bash
-cd cloudflare-spike
 npm install
 npx wrangler login
+```
 
-npx wrangler hyperdrive create papeleria-supabase \
-  --connection-string "postgresql://postgres:<PASSWORD>@db.<PROJECT_REF>.supabase.co:5432/postgres?sslmode=require" \
-  --sslmode require --caching-disabled --update-config
+Se abre el navegador para autorizar.
+
+Crea el Hyperdrive en una línea, con tus datos reales de Supabase (conexión directa):
+
+```bash
+npx wrangler hyperdrive create papeleria-supabase --connection-string "postgresql://postgres:TU_CLAVE@db.TU_REF.supabase.co:5432/postgres?sslmode=require" --sslmode require --caching-disabled --update-config
 ```
 
 `--update-config` reemplaza el placeholder `REPLACE_WITH_HYPERDRIVE_ID` en `cloudflare-spike/wrangler.toml` por el ID creado. No subas ese archivo si tu flujo lo deja con datos sensibles; el ID no es secreto, pero la cadena sí vive solo en Hyperdrive, no en el repo.
 
-Configura los secretos/valores de la prueba:
+Despliega:
+
+```bash
+npx wrangler deploy
+```
+
+La primera vez te pide elegir un subdominio `workers.dev`. Al terminar te muestra la dirección del Worker. Si da error por la línea `[limits]` de `cpu_ms`, bórrala de `wrangler.toml` y repite el despliegue.
+
+Guarda los dos secretos (te pide el valor al ejecutarlos):
 
 ```bash
 npx wrangler secret put SPIKE_TENANT_ID
 npx wrangler secret put SPIKE_TEST_PASSWORD
 ```
 
-- `SPIKE_TENANT_ID`: el UUID anterior.
-- `SPIKE_TEST_PASSWORD`: una clave de prueba desechable solo para medir bcrypt en el spike. No la uses como clave real de un usuario.
+- `SPIKE_TENANT_ID`: el id de tu empresa. En Supabase, SQL Editor: `select id from tenants limit 1;`
+- `SPIKE_TEST_PASSWORD`: una clave inventada solo para la prueba bcrypt, no una clave real de usuario.
 
-Despliega y prueba:
+En una segunda terminal, mira lo que pasa en vivo:
 
 ```bash
-npx wrangler dev
-# en otra terminal, con el dev local:
-curl http://127.0.0.1:8788/api/health
-curl http://127.0.0.1:8788/api/ping-db
-curl http://127.0.0.1:8788/api/tenant-isolation
-
-npx wrangler deploy
-curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/health
-curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/ping-db
-curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/tenant-isolation
+npx wrangler tail
 ```
 
-Pásame solo los JSON de `/api/ping-db` y `/api/tenant-isolation` (sin secretos). Con esos tiempos decidimos si seguimos con Workers o pasamos a Containers.
+En la primera terminal, cambia tu subdominio y repite cada comando de 5 a 10 veces, incluso seguidas:
+
+```bash
+curl https://papeleria-api-spike.TU_SUBDOMINIO.workers.dev/api/health
+curl https://papeleria-api-spike.TU_SUBDOMINIO.workers.dev/api/ping-db
+curl https://papeleria-api-spike.TU_SUBDOMINIO.workers.dev/api/tenant-isolation
+curl https://papeleria-api-spike.TU_SUBDOMINIO.workers.dev/api/sale-10
+```
+
+Pégame el JSON de `/api/ping-db` de las primeras y las últimas llamadas, el de `/api/tenant-isolation`, y las líneas de `wrangler tail` que muestren CPU o errores. Lo que más importa: si alguna dice `Worker exceeded resource limits` o `exceededCpu`.
+
+Al terminar, borra todo:
+
+```bash
+npx wrangler delete
+npx wrangler hyperdrive delete ID_DEL_HYPERDRIVE
+```
 
 ### Si se filtra un secreto
 
@@ -177,9 +190,9 @@ En Workers Free, Cloudflare limita cada petición a **10 ms de tiempo de CPU**. 
 ### Qué esperar del spike desplegado en gratis
 
 - `/api/ping-db` con `bcryptjs`: en local, un hash/compare con coste 10 tomó ~115–140 ms de CPU. Eso es más de diez veces el presupuesto gratis, así que en la nube debe esperarse el error **1102** (“Worker exceeded resource limits”) de forma consistente, aunque una petición aislada pueda pasar por la tolerancia ocasional de Cloudflare. No se diseña sobre esa tolerancia.
-- `/api/sale-10`: una venta transaccional de 10 productos ejecuta **23 consultas dentro de la transacción** (`set_config` 1 + `SELECT ... FOR UPDATE` 1 + encabezado 1 + 10 `UPDATE` de stock + 10 `INSERT` de detalle). La primera corrida suma 5 consultas de preparación de tablas del spike. El trabajo de CPU del Worker es mínimo porque casi todo el tiempo es espera a PostgreSQL/Hyperdrive.
+- `/api/sale-10`: una venta transaccional de 10 productos ejecuta **5 consultas dentro de la transacción** (`set_config` 1 + lectura `FOR UPDATE` 1 + encabezado 1 + `UPDATE` de stock con `unnest` 1 + `INSERT` múltiple de detalles 1), sin importar cuántos productos tenga la venta. La primera corrida suma 5 consultas de preparación de tablas del spike. El trabajo de CPU del Worker es mínimo porque casi todo el tiempo es espera a PostgreSQL/Hyperdrive.
 
-Límite de subrequests en gratis: 50 subrequests externos por petición y 1.000 subrequests a servicios internos. Las consultas a Hyperdrive tienen su propia cuota diaria en gratis (100.000 consultas/día) y se comportan como servicio interno/binding, no como 50 `fetch()` externos; aun así, por diseño cada ruta debe mantenerse en 50 sentencias o menos por petición. La venta de 10 productos, con 23 sentencias en transacción, cabe en ese presupuesto.
+Límite de subrequests en gratis: 50 subrequests externos por petición y 1.000 subrequests a servicios internos. Las consultas a Hyperdrive tienen su propia cuota diaria en gratis (100.000 consultas/día) y se comportan como servicio interno/binding, no como 50 `fetch()` externos; aun así, por diseño cada ruta debe mantenerse en 50 sentencias o menos por petición. La venta en bloque, con 5 sentencias en transacción, cabe de sobra en ese presupuesto.
 
 ### Excel: se mueve al navegador
 
