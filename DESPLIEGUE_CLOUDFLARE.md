@@ -192,13 +192,22 @@ Así el Worker no parsea ni genera binarios Excel y no consume CPU de parsing en
 
 ### bcrypt no cabe en gratis: propuesta sin cambiar claves todavía
 
-No se cambia el sistema de claves sin aprobación. Opciones:
+No se cambia el sistema de claves sin aprobación.
 
-1. **PBKDF2 con Web Crypto nativo** y resets forzados en el corte: al migrar, cada usuario restablece su clave y se guarda con PBKDF2 (sal individual, iteraciones medidas para quedar bajo 10 ms, formato con algoritmo/iteraciones/sal). Riesgo en sencillo: si alguien roba la base, podrá probar claves más rápido que con un bcrypt fuerte; por eso exige claves largas/únicas, rate limit y secreto adicional del servidor. Ventaja: no necesitas verificar bcrypt viejos en el Worker.
-2. **Rehash progresivo**: verificar una vez con el backend viejo y reemplazar el hash al entrar. Es más cómodo, pero exige tocar el backend actual y mantener doble verificación durante la transición.
-3. **Bajar rondas de bcrypt**: incluso con rondas bajas seguiría cerca o sobre 10 ms y debilita la protección; no recomendado.
+PBKDF2 “-recortado para caber en 10 ms” **no** es una alternativa aceptable. OWASP recomienda PBKDF2-HMAC-SHA256 con **600.000 iteraciones** (SHA-512: 220.000). En sencillo: cada iteración es una vuelta extra de trabajo al comprobar la clave; más vueltas hace más lento a quien intente adivinar claves robando la base. Para bajar de 10 ms en el plan gratis habría que quedarse en el orden de **decenas de miles** de iteraciones (aprox. 30.000–50.000 según la medición en la nube), es decir, unas **12–20 veces menos** que OWASP. Eso no es equivalente: es bajar la protección para adaptarse al plan. Incluso 100.000 iteraciones ya anda alrededor de ~20 ms de CPU en Workers, por encima del límite gratis.
 
-Recomendación: decidir entre (1) resets forzados en el corte o (2) rehash progresivo antes de migrar login. Hasta esa aprobación, el spike solo mide; no se toca ninguna clave.
+Opciones reales:
+
+1. **PBKDF2 correcto (nivel OWASP) con resets forzados en el corte**: cada usuario restablece su clave y se guarda con PBKDF2 de 600.000 iteraciones. En el plan gratis eso también debe medirse y probablemente dará 1102; encaja mejor con plan de pago o con sacar la verificación del Worker.
+2. **Rehash progresivo**: verificar una vez con el backend viejo y reemplazar el hash al entrar. Más cómodo, pero exige tocar el backend actual y mantener doble verificación durante la transición; en el Worker gratis la primera verificación bcrypt seguiría sin caber.
+3. **Bajar rondas de bcrypt**: no recomendado. Seguiría cerca o sobre 10 ms y debilita la protección sin resolver el problema.
+4. **Dejar la verificación de contraseñas fuera del Worker (Supabase Auth)**: el login, el registro, el restablecimiento y la verificación de la clave los hace Supabase Auth; el Worker solo recibe/valida el JWT de sesión y lee en PostgreSQL el rol/tenant del usuario. Cambiaría esto:
+   - Ya no se guarda ni se verifica `password_hash` en nuestro Worker: desaparece el CPU de bcrypt/PBKDF2 en cada login.
+   - `JWT_SECRET` propio sería reemplazado por la validación del JWT de Supabase (firma/JWKS o llamada de sesión); hay que mapear `auth.users.id` → usuario/rol/tenant de la app.
+   - Alta de usuarios y resets por correo los gestiona Supabase Auth.
+   - Contrapartida: dependencia de un proveedor, claims/roles a sincronizar, y las pruebas locales deben simular ese proveedor.
+
+Recomendación: decidir entre PBKDF2 correcto fuera del presupuesto gratis, Supabase Auth, o plan de pago antes de migrar login. Hasta esa aprobación, el spike solo mide; no se toca ninguna clave.
 
 ## Objetivo final — Un solo Worker
 
