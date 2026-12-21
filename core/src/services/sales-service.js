@@ -58,40 +58,46 @@ async function createSalePostgres(client, tenantId, { items, usuarioId }) {
     [tenantId, folio, usuarioId, total, "efectivo", "completada"]
   );
 
-  const detalles = [];
-  for (const item of items) {
+  const detalles = items.map((item) => {
     const product = productsById.get(item.productoId);
-    const subtotal = Number(product.precio_venta) * item.cantidad;
-    await client.query(
-      `INSERT INTO ventas_detalle (tenant_id, venta_id, producto_id, cantidad, precio_unitario, costo_unitario, subtotal)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [
-        tenantId,
-        venta[0].id,
-        item.productoId,
-        item.cantidad,
-        product.precio_venta,
-        product.precio_compra || 0,
-        subtotal
-      ]
-    );
-    await client.query(
-      `UPDATE productos SET stock = stock - $1, updated_at = NOW() WHERE id = $2 AND tenant_id = $3`,
-      [item.cantidad, item.productoId, tenantId]
-    );
-    await client.query(
-      `INSERT INTO transactions (tenant_id, tipo, referencia_id, referencia_tipo, monto, forma_pago, descripcion, user_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [tenantId, "venta", item.productoId, "producto", item.cantidad, "efectivo", `Venta ${folio}`, usuarioId]
-    );
-    detalles.push({
+    return {
       producto_id: item.productoId,
       producto_nombre: product.nombre,
       cantidad: item.cantidad,
       precio_unitario: Number(product.precio_venta),
-      subtotal
-    });
-  }
+      costo_unitario: Number(product.precio_compra) || 0,
+      subtotal: Number(product.precio_venta) * item.cantidad
+    };
+  });
+  const itemIds = detalles.map((detalle) => detalle.producto_id);
+  const itemCantidades = detalles.map((detalle) => detalle.cantidad);
+  await client.query(
+    `INSERT INTO ventas_detalle (tenant_id, venta_id, producto_id, cantidad, precio_unitario, costo_unitario, subtotal)
+     SELECT $1, $2, u.producto_id, u.cantidad, u.precio_unitario, u.costo_unitario, u.subtotal
+     FROM unnest($3::uuid[], $4::int[], $5::numeric[], $6::numeric[], $7::numeric[]) AS u(producto_id, cantidad, precio_unitario, costo_unitario, subtotal)`,
+    [
+      tenantId,
+      venta[0].id,
+      itemIds,
+      itemCantidades,
+      detalles.map((detalle) => detalle.precio_unitario),
+      detalles.map((detalle) => detalle.costo_unitario),
+      detalles.map((detalle) => detalle.subtotal)
+    ]
+  );
+  await client.query(
+    `UPDATE productos p
+     SET stock = p.stock - u.cantidad, updated_at = NOW()
+     FROM unnest($1::uuid[], $2::int[]) AS u(producto_id, cantidad)
+     WHERE p.tenant_id = $3 AND p.id = u.producto_id`,
+    [itemIds, itemCantidades, tenantId]
+  );
+  await client.query(
+    `INSERT INTO transactions (tenant_id, tipo, referencia_id, referencia_tipo, monto, forma_pago, descripcion, user_id)
+     SELECT $1, 'venta', u.producto_id, 'producto', u.cantidad, 'efectivo', $2, $3
+     FROM unnest($4::uuid[], $5::int[]) AS u(producto_id, cantidad)`,
+    [tenantId, `Venta ${folio}`, usuarioId, itemIds, itemCantidades]
+  );
 
   const first = detalles[0];
   return {

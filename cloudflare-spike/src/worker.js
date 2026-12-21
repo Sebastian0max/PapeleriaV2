@@ -130,12 +130,11 @@ async function sale10(env) {
       }
       const inserted = await tq(() => tx`INSERT INTO spike_sales_10 (tenant, total) VALUES (${tenantId}, ${550}) RETURNING id`);
       const newSaleId = inserted[0].id;
-      for (const [index, product] of products.entries()) {
-        const qty = index === 9 ? 1 : 1;
-        const subtotal = (index + 1) * 10;
-        await tq(() => tx`UPDATE spike_products_10 SET stock = stock - ${qty} WHERE code = ${product.code}`);
-        await tq(() => tx`INSERT INTO spike_details_10 (sale_id, code, qty, subtotal) VALUES (${newSaleId}, ${product.code}, ${qty}, ${subtotal})`);
-      }
+      const codes = products.map((product) => product.code);
+      const qtys = products.map(() => 1);
+      const subtotals = products.map((_, index) => (index + 1) * 10);
+      await tq(() => tx`UPDATE spike_products_10 p SET stock = p.stock - u.qty FROM unnest(${codes}::text[], ${qtys}::int[]) AS u(code, qty) WHERE p.code = u.code`);
+      await tq(() => tx`INSERT INTO spike_details_10 (sale_id, code, qty, subtotal) SELECT ${newSaleId}, u.code, u.qty, u.subtotal FROM unnest(${codes}::text[], ${qtys}::int[], ${subtotals}::int[]) AS u(code, qty, subtotal)`);
       return newSaleId;
     });
 

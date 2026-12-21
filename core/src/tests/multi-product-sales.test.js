@@ -98,4 +98,31 @@ describe("multi-product sales", () => {
     expect(Number(products.find((product) => product.id === productA).stock)).toBe(3);
     expect(Number(products.find((product) => product.id === productB).stock)).toBe(1);
   });
+
+  it("rejects the whole sale when a product does not exist", async () => {
+    const productA = await createProduct("Colores", 4, 700);
+    const before = await pool.query("SELECT COUNT(*)::INTEGER AS total FROM ventas WHERE tenant_id = $1", [tenantId]);
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/ventas",
+      headers: { authorization: `Bearer ${sellerToken}` },
+      payload: {
+        productos: [
+          { productoId: productA, cantidad: 1 },
+          { productoId: "00000000-0000-4000-8000-000000000099", cantidad: 1 }
+        ]
+      }
+    });
+
+    expect(response.statusCode).toBe(404);
+    const after = await pool.query("SELECT COUNT(*)::INTEGER AS total FROM ventas WHERE tenant_id = $1", [tenantId]);
+    expect(after.rows[0].total).toBe(before.rows[0].total);
+
+    const { rows: products } = await pool.query(
+      "SELECT stock FROM productos WHERE tenant_id = $1 AND id = $2",
+      [tenantId, productA]
+    );
+    expect(Number(products[0].stock)).toBe(4);
+  });
 });
