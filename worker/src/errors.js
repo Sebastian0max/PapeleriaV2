@@ -5,7 +5,18 @@ export class HttpError extends Error {
   }
 }
 
+export class ConfigurationError extends Error {
+  constructor(message) {
+    super(message);
+    this.status = 500;
+  }
+}
+
 export function errorResponse(error) {
+  if (error instanceof ConfigurationError) {
+    console.error(`[config] ${error.message}`);
+    return Response.json({ message: "Ocurrió un problema en el servidor. Intenta de nuevo en un momento." }, { status: 500 });
+  }
   if (error instanceof HttpError) {
     return Response.json({ message: error.message }, { status: error.status });
   }
@@ -17,5 +28,5 @@ export function errorResponse(error) {
 }
 
 export function notFound() {
-  return new HttpError(404, "Not Found");
+  return new HttpError(404, "Recurso no encontrado");
 }

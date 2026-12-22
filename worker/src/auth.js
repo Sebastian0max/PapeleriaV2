@@ -1,5 +1,12 @@
 import bcrypt from "bcryptjs";
-import { HttpError } from "./errors.js";
+import { ConfigurationError, HttpError } from "./errors.js";
+
+function requireJwtSecret(secret) {
+  if (!secret || String(secret).length < 32) {
+    throw new ConfigurationError("JWT_SECRET falta o tiene menos de 32 caracteres");
+  }
+  return String(secret);
+}
 
 export async function hashPassword(password, rounds = 10) {
   return bcrypt.hash(password, rounds);
@@ -30,7 +37,7 @@ function base64UrlDecode(text) {
 async function hmacKey(secret) {
   return crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(secret || "dev-secret-change-me"),
+    new TextEncoder().encode(requireJwtSecret(secret)),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign", "verify"]

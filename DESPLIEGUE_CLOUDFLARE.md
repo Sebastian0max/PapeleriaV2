@@ -162,7 +162,10 @@ Solo después de aprobar las medidas del spike:
 
 1. Crear el Worker de API con las mismas rutas bajo `/api`, mismos permisos y mismos mensajes al usuario.
 2. Conexión a Supabase por Hyperdrive, con una transacción por petición y `set_config('app.tenant_id', ..., true)` al inicio, igual que hoy.
-3. Secretos con `wrangler secret put`: `JWT_SECRET` y, solo si la base está vacía, `DEFAULT_ADMIN_PASSWORD`. Sin valores en el repositorio.
+3. Secretos y variables del Worker final:
+   - `JWT_SECRET` como secreto (`npx wrangler secret put JWT_SECRET`): debe tener al menos 32 caracteres; si falta o es corto, el Worker responde un error genérico 500 y deja el detalle solo en el log.
+   - `TENANT_ID` como variable normal (no secreta): en el dashboard de Cloudflare, **Settings → Variables** del Worker, o en `[vars]` de `wrangler.toml` sin valores reales de producción en el repo. Si existe, el Worker usa ese tenant; si no existe, resuelve por subdominio y responde 404 si no hay coincidencia (solo en host local usa el primer tenant).
+   - `DEFAULT_ADMIN_PASSWORD` solo si la base está vacía, también con `wrangler secret put`. Sin valores en el repositorio.
 4. Zona horaria `America/Bogota` para hoy, semana y mes.
 5. Servir el frontend como static assets del mismo Worker; el frontend consume rutas relativas `/api/...`.
 6. Fuera de la v1: fotos de productos y PDFs responden “No disponible”. El frontend actual no usa fotos ni botones PDF.

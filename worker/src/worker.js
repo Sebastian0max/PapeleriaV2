@@ -1,4 +1,4 @@
-import { errorResponse, HttpError } from "./errors.js";
+import { errorResponse, notFound } from "./errors.js";
 
 export default {
   async fetch(request, env) {
@@ -8,12 +8,12 @@ export default {
         return Response.json({ ok: true, service: "papeleria-worker" });
       }
       if (url.pathname.startsWith("/api/")) {
-        throw new HttpError(404, "Not Found");
+        throw notFound();
       }
       if (env.ASSETS) {
         return env.ASSETS.fetch(request);
       }
-      return Response.json({ message: "Not Found" }, { status: 404 });
+      return Response.json({ message: "Recurso no encontrado" }, { status: 404 });
     } catch (error) {
       return errorResponse(error);
     }
