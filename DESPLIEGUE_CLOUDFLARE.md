@@ -1,112 +1,20 @@
 # Despliegue en Cloudflare
 
-Objetivo final: un solo Worker de Cloudflare sirve el frontend como static assets y la API bajo `/api/*`, en el mismo dominio. La base de datos sigue en Supabase PostgreSQL vía Hyperdrive. Render y Vercel se mantienen hasta confirmar que el Worker funciona.
+Destino único: **un solo Worker de Cloudflare sirve la página y la API**, y la base de datos queda en **Supabase PostgreSQL** vía Hyperdrive. La API vive bajo `/api/*` en el mismo dominio que la página: sin CORS entre dominios y sin URL externa de API configurada en el frontend.
 
-Este documento deja primero el **Paso 0** listo para usar sin migrar rutas: frontend actual como static assets de un Worker, apuntando al backend que hoy corre en Render. No se despliega nada desde el repositorio sin tu permiso.
+No se despliega nada en producción sin tu aprobación.
 
-## Paso 0 — Frontend actual en Cloudflare, backend todavía en Render
+## 1. Preparar Supabase
 
-Estado del repo para este paso:
+1. Confirma que el proyecto está **Active**. Si estaba pausado, reactívalo y espera a que vuelva a estar activo: con la base pausada, el Worker no conecta y `/api/health` con base puede fallar.
+2. Haz respaldo o snapshot antes de tocar nada.
+3. Si no conoces la contraseña de la base, restablécela en **Settings → Database → Reset database password** y copia la nueva clave en ese momento. No se vuelve a mostrar.
+4. Anota estos datos sin pegarlos en el repositorio:
+   - `PROJECT_REF`: el identificador de tu proyecto.
+   - Password de la base.
+   - `tenant_id`: en SQL Editor ejecuta `select id from tenants limit 1;`
 
-- `frontend/.env.production` ya define `VITE_API_URL=https://papeleria-backend-rq7r.onrender.com`.
-- `frontend/worker.js` sirve los static assets con el binding `ASSETS`.
-- `frontend/wrangler.toml` configura el Worker `papeleria-frontend`, `compatibility_flags = ["nodejs_compat"]` y `not_found_handling = "single-page-application"`.
-
-### Lo que debes hacer tú en Cloudflare
-
-1. Crear una cuenta/proyecto de Workers si aún no existe.
-2. Dar acceso al repositorio o desplegar desde tu máquina con Wrangler autenticado.
-3. Confirmar el dominio final del frontend publicado.
-4. En Render, definir `CORS_ORIGINS` con ese dominio exacto de Cloudflare, sin barra final. Ejemplo:
-
-```text
-CORS_ORIGINS=https://papeleria-frontend.<tu-subdominio>.workers.dev
-```
-
-### Comandos locales (no ejecutados como despliegue en esta fase)
-
-```bash
-npm run build --prefix frontend
-npx --prefix frontend wrangler dev
-npx --prefix frontend wrangler deploy
-```
-
-`wrangler` no es dependencia del proyecto; `npx` lo descarga al ejecutar. Si prefieres instalación fija, agrégalo como devDependency en una fase posterior.
-
-### Verificación del Paso 0
-
-1. Abre la URL publicada por Cloudflare.
-2. Inicia sesión.
-3. Confirma que las peticiones van a Render (`VITE_API_URL`) y que no hay error de CORS en consola/red.
-4. Haz una venta pequeña de prueba.
-
-## Prueba en la nube antes de migrar rutas — Worker mínimo + Hyperdrive
-
-Hay un spike versionado en `cloudflare-spike/` con solo cuatro rutas:
-
-- `GET /api/health` → `{ "ok": true, "service": "papeleria-api-spike" }`
-- `GET /api/ping-db` → ejecuta `SELECT 1` dentro de una transacción con `set_config('app.tenant_id', ..., true)` y un login de prueba con bcrypt; devuelve tiempos de conexión, transacción, hash/compare bcrypt y total.
-- `GET /api/tenant-isolation` → confirma que el `set_config` de una transacción/petición no se filtra a la siguiente: debe devolver `pass: true`, `leakedTenantSettingBeforeSecondSet: ""`.
-- `GET /api/sale-10` → venta simulada de 10 productos en una transacción con consultas en bloque (5 sentencias en la transacción).
-
-No migres más rutas hasta tener las medidas reales de este spike desplegado en workers.dev.
-
-### Qué cadena de conexión usar, en este orden
-
-Prueba las cadenas en este orden exacto y detente en la primera que pase `/api/ping-db` y `/api/tenant-isolation`:
-
-1. **Conexión directa de Supabase** — `db.<PROJECT_REF>.supabase.co:5432`, usuario `postgres`. Es la opción que indica la guía de Hyperdrive de Cloudflare.
-2. **Pooler en modo sesión** — `<REGION>.pooler.supabase.com:5432`, usuario `postgres.<PROJECT_REF>`.
-3. **Pooler de transacciones** — `<REGION>.pooler.supabase.com:6543`, usuario `postgres.<PROJECT_REF>`, solo si las dos anteriores fallan.
-
-El pooler transaccional queda tercero porque reutiliza conexiones entre clientes y no garantiza estado de sesión; nuestro `set_config(..., true)` es local a la transacción y el spike usa `prepare: false`, pero aun así prefierelo solo como fallback.
-
-No pegues la cadena real en el repo, chats ni logs. Ejecútala solo en tu terminal. Agrega `--caching-disabled` al crear/actualizar Hyperdrive para este spike: sin eso, un `SELECT` puede venir de caché de Hyperdrive y enmascarar tiempos o el valor de `current_setting`.
-
-### Cómo reconocer cada error
-
-| Síntoma en `/api/ping-db` o en logs de `wrangler` | Causa probable | Qué hacer |
-|---|---|---|
-| `ENOTFOUND`, `EHOSTUNREACH`, `ECONNREFUSED` o timeout al conectar a `db.<ref>.supabase.co:5432` | La directa solo resuelve por IPv6 o no es alcanzable desde Hyperdrive | Pasa al pooler de sesión `5432` |
-| `password authentication failed for user "postgres"` **en el pooler** | Usuario del pooler incompleto: en pooler debe ser `postgres.<PROJECT_REF>`, no solo `postgres` | Corrige la cadena del pooler: usuario `postgres.<PROJECT_REF>` |
-| `password authentication failed` también en la directa | Password incorrecta o fue restablecida en Supabase | Restablece/copia la password actual de la base y actualiza Hyperdrive |
-| `SSL` / `certificate verify failed` / `server does not support SSL` | Falta exigir SSL o la cadena no lo pide | Usa `?sslmode=require` en la cadena y `--sslmode require` al crear/actualizar Hyperdrive |
-| `prepared statement "..." does not exist` solo en el pooler `6543` | El pooler transaccional no conserva prepared statements entre clientes | Ya estás en fallback: el spike usa `prepare: false`; si persiste en la API real, vuelve al pooler de sesión `5432` |
-| `tenantSetting` vacío en `/api/ping-db` pero `pass:false` en `/api/tenant-isolation` | La caché de Hyperdrive o el fallback de `DATABASE_URL` están tapando la consulta real | Crea/actualiza Hyperdrive con `--caching-disabled` y revisa que no estés pegándole al `wrangler dev` local sino al `workers.dev` desplegado |
-
-### Recrear el Hyperdrive con otra cadena
-
-Si una cadena falla, no pelees con la misma config: actualiza el mismo Hyperdrive a la siguiente cadena.
-
-```bash
-cd cloudflare-spike
-
-# Opción A: actualizar el ID existente a la cadena 2 (pooler sesión)
-npx wrangler hyperdrive update <HYPERDRIVE_ID> \
-  --connection-string "postgresql://postgres.<PROJECT_REF>:<PASSWORD>@<REGION>.pooler.supabase.com:5432/postgres?sslmode=require" \
-  --sslmode require --caching-disabled
-
-# Opción B: actualizar a la cadena 3 (pooler transacciones) solo si la 2 falla
-npx wrangler hyperdrive update <HYPERDRIVE_ID> \
-  --connection-string "postgresql://postgres.<PROJECT_REF>:<PASSWORD>@<REGION>.pooler.supabase.com:6543/postgres?sslmode=require" \
-  --sslmode require --caching-disabled
-
-npx wrangler deploy
-curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/ping-db
-curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/tenant-isolation
-```
-
-Si el ID quedó mal creado, bórralo y créalo de nuevo:
-
-```bash
-npx wrangler hyperdrive delete <HYPERDRIVE_ID>
-npx wrangler hyperdrive create papeleria-supabase \
-  --connection-string "postgresql://postgres:<PASSWORD>@db.<PROJECT_REF>.supabase.co:5432/postgres?sslmode=require" \
-  --sslmode require --caching-disabled --update-config
-npx wrangler deploy
-```
-
-### Comandos exactos para crear Hyperdrive y desplegar el spike
+## 2. Entrar a Cloudflare
 
 En tu terminal, dentro de `cloudflare-spike/`:
 
@@ -115,15 +23,70 @@ npm install
 npx wrangler login
 ```
 
-Se abre el navegador para autorizar.
+Se abre el navegador para autorizar. Si el intercambio del código falla por DNS/IPv6 en tu máquina, reintenta con:
 
-Crea el Hyperdrive en una línea, con tus datos reales de Supabase (conexión directa):
+```bash
+NODE_OPTIONS='--dns-result-order=ipv4first' npx wrangler login
+```
+
+Confirma la sesión con:
+
+```bash
+npx wrangler whoami
+```
+
+## 3. Crear Hyperdrive hacia Supabase
+
+Prueba las cadenas en este orden y detente en la primera que pase `/api/ping-db` y `/api/tenant-isolation` ya desplegado:
+
+1. **Directa**: `db.<PROJECT_REF>.supabase.co:5432`, usuario `postgres`.
+2. **Pooler en modo sesión**: `<REGION>.pooler.supabase.com:5432`, usuario `postgres.<PROJECT_REF>`.
+3. **Pooler de transacciones**: `<REGION>.pooler.supabase.com:6543`, usuario `postgres.<PROJECT_REF>`, solo si fallan las anteriores.
+
+La primera en una línea, con tus datos reales:
 
 ```bash
 npx wrangler hyperdrive create papeleria-supabase --connection-string "postgresql://postgres:TU_CLAVE@db.TU_REF.supabase.co:5432/postgres?sslmode=require" --sslmode require --caching-disabled --update-config
 ```
 
-`--update-config` reemplaza el placeholder `REPLACE_WITH_HYPERDRIVE_ID` en `cloudflare-spike/wrangler.toml` por el ID creado. No subas ese archivo si tu flujo lo deja con datos sensibles; el ID no es secreto, pero la cadena sí vive solo en Hyperdrive, no en el repo.
+Esto pone el ID del Hyperdrive en `cloudflare-spike/wrangler.toml`. La cadena real nunca va al repositorio.
+
+### Cómo reconocer cada error
+
+| Síntoma | Causa probable | Qué hacer |
+|---|---|---|
+| `ENOTFOUND`, `EHOSTUNREACH`, `ECONNREFUSED` o timeout a `db.<ref>.supabase.co:5432` | La directa solo resuelve por IPv6 o no es alcanzable desde Hyperdrive | Pasa al pooler de sesión `5432` |
+| `password authentication failed for user "postgres"` en el pooler | En pooler el usuario debe ser `postgres.<PROJECT_REF>`, no solo `postgres` | Corrige el usuario de la cadena |
+| `password authentication failed` también en la directa | Password incorrecta o restablecida | Restablece/copia la password actual y actualiza Hyperdrive |
+| Errores de SSL/certificado | Falta exigir SSL | Usa `?sslmode=require` y `--sslmode require` |
+| `prepared statement "..." does not exist` solo en `6543` | El pooler transaccional no conserva prepared statements entre clientes | El spike usa `prepare: false`; si sigue en la API real, vuelve a sesión `5432` |
+| `pass:false` en `/api/tenant-isolation` | Caché de Hyperdrive tapando consultas | Crea/actualiza con `--caching-disabled` |
+
+### Cambiar la cadena sin recrear todo
+
+```bash
+# Cadena 2: pooler sesión
+npx wrangler hyperdrive update <HYPERDRIVE_ID> --connection-string "postgresql://postgres.<PROJECT_REF>:<PASSWORD>@<REGION>.pooler.supabase.com:5432/postgres?sslmode=require" --sslmode require --caching-disabled
+
+# Cadena 3: pooler transacciones (solo si falla la 2)
+npx wrangler hyperdrive update <HYPERDRIVE_ID> --connection-string "postgresql://postgres.<PROJECT_REF>:<PASSWORD>@<REGION>.pooler.supabase.com:6543/postgres?sslmode=require" --sslmode require --caching-disabled
+
+npx wrangler deploy
+curl https://papeleria-api-spike.TU_SUBDOMINIO.workers.dev/api/ping-db
+curl https://papeleria-api-spike.TU_SUBDOMINIO.workers.dev/api/tenant-isolation
+```
+
+Si el ID quedó mal creado:
+
+```bash
+npx wrangler hyperdrive delete <HYPERDRIVE_ID>
+npx wrangler hyperdrive create papeleria-supabase --connection-string "postgresql://postgres:<PASSWORD>@db.<PROJECT_REF>.supabase.co:5432/postgres?sslmode=require" --sslmode require --caching-disabled --update-config
+npx wrangler deploy
+```
+
+## 4. Desplegar el spike y medir en el plan gratis
+
+El spike versionado está en `cloudflare-spike/` con cuatro rutas: `/api/health`, `/api/ping-db`, `/api/tenant-isolation` y `/api/sale-10`. No se migra ninguna ruta más hasta tener estas medidas reales.
 
 Despliega:
 
@@ -131,17 +94,17 @@ Despliega:
 npx wrangler deploy
 ```
 
-La primera vez te pide elegir un subdominio `workers.dev`. Al terminar te muestra la dirección del Worker. Si da error por la línea `[limits]` de `cpu_ms`, bórrala de `wrangler.toml` y repite el despliegue.
+La primera vez te pide elegir un subdominio `workers.dev`. Al terminar te muestra la dirección del Worker. Si da error por la línea `[limits]` de `cpu_ms`, bórrala de `wrangler.toml` y repite.
 
-Guarda los dos secretos (te pide el valor al ejecutarlos):
+Guarda los secretos de la prueba (te pide el valor al ejecutarlos):
 
 ```bash
 npx wrangler secret put SPIKE_TENANT_ID
 npx wrangler secret put SPIKE_TEST_PASSWORD
 ```
 
-- `SPIKE_TENANT_ID`: el id de tu empresa. En Supabase, SQL Editor: `select id from tenants limit 1;`
-- `SPIKE_TEST_PASSWORD`: una clave inventada solo para la prueba bcrypt, no una clave real de usuario.
+- `SPIKE_TENANT_ID`: el `id` de tu empresa.
+- `SPIKE_TEST_PASSWORD`: una clave inventada solo para medir bcrypt, no una clave real.
 
 En una segunda terminal, mira lo que pasa en vivo:
 
@@ -158,102 +121,76 @@ curl https://papeleria-api-spike.TU_SUBDOMINIO.workers.dev/api/tenant-isolation
 curl https://papeleria-api-spike.TU_SUBDOMINIO.workers.dev/api/sale-10
 ```
 
-Pégame el JSON de `/api/ping-db` de las primeras y las últimas llamadas, el de `/api/tenant-isolation`, y las líneas de `wrangler tail` que muestren CPU o errores. Lo que más importa: si alguna dice `Worker exceeded resource limits` o `exceededCpu`.
+Entrégame el JSON de `/api/ping-db` de las primeras y las últimas llamadas, el de `/api/tenant-isolation`, y las líneas de `wrangler tail` que muestren CPU o errores. Lo que más importa: si alguna dice `Worker exceeded resource limits` o `exceededCpu`.
 
-Al terminar, borra todo:
+Al terminar la medición, borra el spike:
 
 ```bash
 npx wrangler delete
 npx wrangler hyperdrive delete ID_DEL_HYPERDRIVE
 ```
 
-### Si se filtra un secreto
+## 5. Presupuesto gratis: 10 ms de CPU por petición
 
-- **Secreto de Worker (`wrangler secret`)**: rota de inmediato con otro `wrangler secret put <NOMBRE>` y redespliega/prueba. Para `JWT_SECRET`, asumir que todas las sesiones quedan invalidadas.
-- **Cadena de Hyperdrive o password de Supabase**: trátala como comprometida aunque la borres del repo. Restablece la contraseña de la base en Supabase y actualiza Hyperdrive:
+En el plan gratis, cada petición tiene **10 ms de CPU**. Esperar a la base de datos no cuenta; sí cuenta el JavaScript que corre. Cada ruta nueva se mide con `wrangler tail` y en el dashboard: si pasa de 10 ms, se reporta con la causa antes de seguir.
 
-```bash
-npx wrangler hyperdrive update <HYPERDRIVE_ID> \
-  --connection-string "<CADENA_NUEVA_CON_NUEVO_PASSWORD>" \
-  --sslmode require --caching-disabled
-npx wrangler deploy
-curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/ping-db
-curl https://papeleria-api-spike.<TU_SUBDOMINIO>.workers.dev/api/tenant-isolation
-```
+- `/api/ping-db` con bcrypt: el local midió ~115–140 ms de CPU para hash/compare coste 10. En la nube gratis debe esperarse el error **1102** de forma consistente, aunque una petición aislada a veces pase por tolerancia ocasional.
+- `/api/sale-10`: la venta en bloque ejecuta **5 consultas en la transacción** sin importar cuántos productos tenga. Casi todo su tiempo es espera a la base, no CPU.
 
-- **Si se filtró `JWT_SECRET`**: `npx wrangler secret put JWT_SECRET` con un valor nuevo y largo; todos tendrán que volver a entrar.
+Subrequests en gratis: 50 externos y 1.000 internos por petición. Hyperdrive tiene además cuota diaria propia de 100.000 consultas. Por diseño, cada ruta se mantiene en 50 sentencias o menos.
 
-## Presupuesto del plan gratis: 10 ms de CPU por petición
+### Excel en el navegador
 
-En Workers Free, Cloudflare limita cada petición a **10 ms de tiempo de CPU**. Esperar a la base de datos, a Hyperdrive o a una llamada externa no cuenta como CPU; sí cuenta el JavaScript ejecutado. Cada ruta nueva debe medirse en `wrangler tail` y en el dashboard de Cloudflare: si una ruta pasa de 10 ms de CPU, se reporta con la causa antes de seguir.
+La lectura y generación del Excel se hacen en el navegador con `xlsx`: importar envía filas JSON al Worker; exportar recibe JSON del Worker y genera el archivo en el navegador. La vista previa y la confirmación de importación siguen validando en el servidor. Así el Worker no parsea binarios Excel.
 
-### Qué esperar del spike desplegado en gratis
-
-- `/api/ping-db` con `bcryptjs`: en local, un hash/compare con coste 10 tomó ~115–140 ms de CPU. Eso es más de diez veces el presupuesto gratis, así que en la nube debe esperarse el error **1102** (“Worker exceeded resource limits”) de forma consistente, aunque una petición aislada pueda pasar por la tolerancia ocasional de Cloudflare. No se diseña sobre esa tolerancia.
-- `/api/sale-10`: una venta transaccional de 10 productos ejecuta **5 consultas dentro de la transacción** (`set_config` 1 + lectura `FOR UPDATE` 1 + encabezado 1 + `UPDATE` de stock con `unnest` 1 + `INSERT` múltiple de detalles 1), sin importar cuántos productos tenga la venta. La primera corrida suma 5 consultas de preparación de tablas del spike. El trabajo de CPU del Worker es mínimo porque casi todo el tiempo es espera a PostgreSQL/Hyperdrive.
-
-Límite de subrequests en gratis: 50 subrequests externos por petición y 1.000 subrequests a servicios internos. Las consultas a Hyperdrive tienen su propia cuota diaria en gratis (100.000 consultas/día) y se comportan como servicio interno/binding, no como 50 `fetch()` externos; aun así, por diseño cada ruta debe mantenerse en 50 sentencias o menos por petición. La venta en bloque, con 5 sentencias en transacción, cabe de sobra en ese presupuesto.
-
-### Excel: se mueve al navegador
-
-La lectura y generación de archivos Excel se hacen en el frontend con `xlsx` en el navegador:
-
-- Importación: el navegador lee el Excel/CSV y envía filas en JSON al Worker. El servidor sigue validando en la vista previa y en la confirmación (duplicados, precios, stock, permisos y reglas de negocio) antes de escribir.
-- Exportación: el servidor devuelve datos en JSON; el navegador genera el `.xlsx`.
-
-Así el Worker no parsea ni genera binarios Excel y no consume CPU de parsing en cada petición.
-
-### bcrypt no cabe en gratis: propuesta sin cambiar claves todavía
+### Contraseñas: bcrypt no cabe en gratis
 
 No se cambia el sistema de claves sin aprobación.
 
-PBKDF2 “-recortado para caber en 10 ms” **no** es una alternativa aceptable. OWASP recomienda PBKDF2-HMAC-SHA256 con **600.000 iteraciones** (SHA-512: 220.000). En sencillo: cada iteración es una vuelta extra de trabajo al comprobar la clave; más vueltas hace más lento a quien intente adivinar claves robando la base. Para bajar de 10 ms en el plan gratis habría que quedarse en el orden de **decenas de miles** de iteraciones (aprox. 30.000–50.000 según la medición en la nube), es decir, unas **12–20 veces menos** que OWASP. Eso no es equivalente: es bajar la protección para adaptarse al plan. Incluso 100.000 iteraciones ya anda alrededor de ~20 ms de CPU en Workers, por encima del límite gratis.
+PBKDF2 “recortado para caber en 10 ms” **no** es una alternativa aceptable. OWASP recomienda PBKDF2-HMAC-SHA256 con **600.000 iteraciones** (SHA-512: 220.000). En sencillo: cada iteración es una vuelta extra de trabajo al comprobar la clave; más vueltas hace más lento a quien intente adivinar claves si roba la base. Para entrar en 10 ms habría que bajar a decenas de miles de iteraciones (~30.000–50.000), unas **12–20 veces menos** que OWASP. Eso no es equivalente: es bajar la protección para adaptarse al plan. Incluso 100.000 iteraciones ya ronda ~20 ms de CPU en Workers.
 
-Opciones reales:
+Alternativas a decidir antes de migrar el login:
 
-1. **PBKDF2 correcto (nivel OWASP) con resets forzados en el corte**: cada usuario restablece su clave y se guarda con PBKDF2 de 600.000 iteraciones. En el plan gratis eso también debe medirse y probablemente dará 1102; encaja mejor con plan de pago o con sacar la verificación del Worker.
-2. **Rehash progresivo**: verificar una vez con el backend viejo y reemplazar el hash al entrar. Más cómodo, pero exige tocar el backend actual y mantener doble verificación durante la transición; en el Worker gratis la primera verificación bcrypt seguiría sin caber.
-3. **Bajar rondas de bcrypt**: no recomendado. Seguiría cerca o sobre 10 ms y debilita la protección sin resolver el problema.
-4. **Dejar la verificación de contraseñas fuera del Worker (Supabase Auth)**: el login, el registro, el restablecimiento y la verificación de la clave los hace Supabase Auth; el Worker solo recibe/valida el JWT de sesión y lee en PostgreSQL el rol/tenant del usuario. Cambiaría esto:
-   - Ya no se guarda ni se verifica `password_hash` en nuestro Worker: desaparece el CPU de bcrypt/PBKDF2 en cada login.
-   - `JWT_SECRET` propio sería reemplazado por la validación del JWT de Supabase (firma/JWKS o llamada de sesión); hay que mapear `auth.users.id` → usuario/rol/tenant de la app.
-   - Alta de usuarios y resets por correo los gestiona Supabase Auth.
-   - Contrapartida: dependencia de un proveedor, claims/roles a sincronizar, y las pruebas locales deben simular ese proveedor.
+1. **PBKDF2 correcto (nivel OWASP) con resets forzados**: cada usuario restablece su clave en el corte. En gratis también debe medirse; probablemente dé 1102.
+2. **Rehash progresivo**: verificar una vez con el sistema anterior y reemplazar el hash al entrar. La primera verificación sigue sin caber en el Worker gratis.
+3. **Bajar rondas de bcrypt**: no recomendado; debilita la protección y probablemente seguiría sobre 10 ms.
+4. **Supabase Auth fuera del Worker**: login, registro, resets y verificación de clave los hace Supabase Auth. El Worker solo valida el JWT de sesión y lee rol/tenant de PostgreSQL; desaparece el costo de bcrypt/PBKDF2 por login. Cambios: mapear `auth.users.id` al usuario de la app, altas/resets por Supabase, claims de rol/tenant a sincronizar, y dependencia de ese proveedor.
 
-Recomendación: decidir entre PBKDF2 correcto fuera del presupuesto gratis, Supabase Auth, o plan de pago antes de migrar login. Hasta esa aprobación, el spike solo mide; no se toca ninguna clave.
+## 6. Migrar las rutas al Worker final
 
-## Objetivo final — Un solo Worker
+Solo después de aprobar las medidas del spike:
 
-Cuando se apruebe la Fase B:
+1. Crear el Worker de API con las mismas rutas bajo `/api`, mismos permisos y mismos mensajes al usuario.
+2. Conexión a Supabase por Hyperdrive, con una transacción por petición y `set_config('app.tenant_id', ..., true)` al inicio, igual que hoy.
+3. Secretos con `wrangler secret put`: `JWT_SECRET` y, solo si la base está vacía, `DEFAULT_ADMIN_PASSWORD`. Sin valores en el repositorio.
+4. Zona horaria `America/Bogota` para hoy, semana y mes.
+5. Servir el frontend como static assets del mismo Worker; el frontend consume rutas relativas `/api/...`.
+6. Fuera de la v1: fotos de productos y PDFs responden “No disponible”. El frontend actual no usa fotos ni botones PDF.
 
-- El Worker expondrá la API bajo `/api/*` y servirá el frontend desde el mismo origen.
-- El frontend usará rutas relativas (`/api/...`) y no dependerá de `VITE_API_URL` externo.
-- La conexión a Supabase se hará por el binding de Hyperdrive.
-- Los secretos irán con `wrangler secret put`, nunca en el repo: `JWT_SECRET` y, solo para base vacía, `DEFAULT_ADMIN_PASSWORD`.
-- Render y Vercel se retiran solo después de validar el Worker en producción.
+Orden de migración: infraestructura/auth → productos y stock → ventas/transacciones → reportes → usuarios/roles → importación → exportación. Cada ruta debe pasar las pruebas actuales contra el Worker (`wrangler dev`/Miniflare) y medir su CPU; si una ruta pasa de 10 ms, se reporta con la causa.
 
-## Fuera de la v1 del Worker
+## 7. Verificación final
 
-- **Fotos de productos:** no disponibles en la v1 del Worker. Revisión previa: el frontend actual no usa subida de fotos ni renderiza `imagen_url`/thumbnails; el backend Fastify sí tiene `POST /productos/:id/imagen`, pero la UI actual no lo expone.
-- **PDFs:** no disponibles en la v1 del Worker. Revisión previa: el frontend actual no tiene botones de exportación PDF; solo Excel. En el Worker, cualquier ruta PDF debe responder un error claro: `No disponible`.
+1. Abre el dominio del Worker y entra como administrador.
+2. Haz una venta pequeña real (por ejemplo, un lapicero) y confirma stock, “Ventas de hoy” e Historial.
+3. Entra como vendedor: debe ver productos, vender y “Ventas de hoy”, sin costos ni Ganancias.
+4. Revisa Ganancias en Día/Semana/Mes y el aviso de costos estimados para ventas viejas.
+5. Revisa los logs de `wrangler tail` sin errores `exceededCpu`.
 
-## Variables y secretos por entorno
+## 8. Volver atrás
 
-### Render (mientras siga vivo)
+- **Worker:** redespliega el commit anterior estable o revierte a la versión anterior en el dashboard de Workers.
+- **Hyperdrive:** si el problema es la cadena, vuelve a la cadena anterior con `wrangler hyperdrive update` y redespliega.
+- **Secretos:** si rotaste un secreto y algo falla, vuelve a poner el valor anterior con `wrangler secret put <NOMBRE>`. Si un secreto se filtró, no vuelvas al valor filtrado: genera uno nuevo.
+- **Base de datos:** si hubo daño de datos durante la prueba, detén el Worker y restaura el respaldo/snapshot tomado en el paso 1.
+- **Si se filtró un secreto:** rota de inmediato con `wrangler secret put <NOMBRE>`. Para la cadena de la base: restablece la contraseña en Supabase, actualiza Hyperdrive con la cadena nueva y redespliega. Todo secreto filtrado se trata como comprometido aunque lo borres del repo.
 
-- `SUPABASE_DATABASE_URL`
-- `JWT_SECRET`
-- `CORS_ORIGINS` con el dominio de Cloudflare
-- `DEFAULT_ADMIN_PASSWORD` solo si la base está vacía
+## 9. Apagar lo viejo
 
-### Cloudflare Worker final
+Haz esto solo cuando el Worker en Cloudflare ya esté funcionando con usuarios reales:
 
-- Hyperdrive configurado hacia Supabase PostgreSQL.
-- Secretos con `wrangler secret put`: `JWT_SECRET`, `DEFAULT_ADMIN_PASSWORD` si aplica.
-- Sin secretos en `wrangler.toml` ni en el repositorio.
-
-## Cómo volver atrás
-
-- **Paso 0:** vuelve a publicar el frontend anterior en Vercel o despliega el commit anterior; el backend sigue en Render.
-- **Worker final:** si falla, mantén Render/Vercel activos y apunta el dominio otra vez al servicio anterior. No borres Render/Vercel hasta cerrar la validación.
-- **Base de datos:** esta migración no requiere cambiar el esquema de Supabase para el Paso 0. En la Fase B, cualquier migración debe ser probada antes sobre PostgreSQL local.
+1. Confirma que el dominio apunta al Worker y que no queda tráfico entrante a los servicios anteriores.
+2. Borra el proyecto de Vercel.
+3. Borra el servicio de Render.
+4. Elimina cualquier variable o DNS que apuntara a esos servicios.
+5. Conserva los respaldos de Supabase aunque ya no dependas de los servicios anteriores.
