@@ -1,33 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { TrendingUp, ShoppingCart, Boxes } from "lucide-react";
-
-// API helper (same shape as main.jsx) so this chunk stays self-contained and
-// can be code-split/lazy-loaded without pulling in the whole bundle.
-const API_URL =
-  typeof window !== "undefined" &&
-  (window.__VITE_API_URL__ || window.__API_URL__) ||
-  (import.meta.env.PROD ? "" : "http://127.0.0.1:4000");
-
-function noopPath(p) { return "/" + p.replace(/^\/+/, "").replace(/\/+$/, ""); }
-
-async function api(token, path, options = {}) {
-  const isForm = options.body instanceof FormData;
-  const hasJsonBody = options.body && !isForm;
-  const base = API_URL.replace(/\/+$/, "");
-  const res = await fetch(base + noopPath(path), {
-    ...options,
-    headers: {
-      ...(hasJsonBody ? { "Content-Type": "application/json" } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {})
-    }
-  });
-  const type = res.headers.get("content-type") || "";
-  const data = type.includes("application/json") ? await res.json() : await res.text();
-  if (!res.ok) throw new Error(data.message || data || "Error de servidor");
-  return data;
-}
+import { api } from "./api.js";
 
 function Metric({ icon, label, value }) {
   return <div className="metric">{icon}<div><span>{label}</span><strong>{value}</strong></div></div>;
