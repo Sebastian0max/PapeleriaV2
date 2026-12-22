@@ -1,6 +1,8 @@
 import { errorResponse, notFound } from "./errors.js";
 import { withTenantTransaction } from "./db.js";
 import { handleProducts } from "./products.js";
+import { handleSales } from "./sales.js";
+import { handleTransactions } from "./transactions.js";
 
 export default {
   async fetch(request, env) {
@@ -12,6 +14,14 @@ export default {
       if (url.pathname === "/api/productos" || url.pathname.startsWith("/api/productos/")) {
         const segments = url.pathname.replace(/^\/api\/productos\/?/, "").split("/").filter(Boolean);
         return await withTenantTransaction(env, request, (client, tenantId) => handleProducts(request, env, client, tenantId, segments));
+      }
+      if (url.pathname === "/api/ventas" || url.pathname.startsWith("/api/ventas/")) {
+        const segments = url.pathname.replace(/^\/api\/ventas\/?/, "").split("/").filter(Boolean);
+        return await withTenantTransaction(env, request, (client, tenantId) => handleSales(request, env, client, tenantId, segments));
+      }
+      if (url.pathname === "/api/transacciones" || url.pathname.startsWith("/api/transacciones/")) {
+        const segments = url.pathname.replace(/^\/api\/transacciones\/?/, "").split("/").filter(Boolean);
+        return await withTenantTransaction(env, request, (client, tenantId) => handleTransactions(request, env, client, tenantId, segments));
       }
       if (url.pathname.startsWith("/api/")) {
         throw notFound();
