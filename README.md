@@ -169,39 +169,25 @@ Frontend: `http://localhost:5173`
 
 ## Despliegue
 
-### Backend (Render)
+Destino único: **Cloudflare Worker con la página y la API en el mismo dominio**, y la base de datos PostgreSQL en **Supabase** conectada con Hyperdrive. La guía completa, paso a paso, está en [`DESPLIEGUE_CLOUDFLARE.md`](DESPLIEGUE_CLOUDFLARE.md).
 
-1. Conecta el repo de GitHub
-2. Configura:
-   - **Root Directory:** `core`
-   - **Build Command:** `npm install`
-   - **Start Command:** `node src/index.js`
-   - **Runtime:** Node
-3. Añade las variables de entorno (`.env`) en Render Dashboard
-4. Render asigna una URL como `https://papeleriav2.onrender.com`
+En resumen:
 
-### Frontend (Vercel)
+1. Prepara Supabase: proyecto activo, respaldo, contraseña de la base y `tenant_id`.
+2. Entra a Cloudflare con Wrangler y crea el Hyperdrive hacia Supabase.
+3. Despliega el Worker y verifica la API en `/api/health`.
+4. Sirve el frontend como static assets del mismo Worker; la API va bajo `/api/*` en el mismo origen.
+5. Guarda los secretos del Worker con `wrangler secret put` (nunca en el repositorio).
+6. Prueba una venta pequeña real antes de dar acceso a los empleados.
 
-1. Conecta el repo de GitHub
-2. Configura:
-   - **Root Directory:** `frontend`
-   - **Build Command:** `npm run build`
-   - **Output Directory:** `dist`
-3. Añade variable de entorno:
-   - `VITE_API_URL=https://papeleriav2.onrender.com`
-4. Vercel asigna una URL como `https://papeleria-v2-frontend-ngph.vercel.app`
-
-### Variables de entorno en producción
+### Variables y secretos en producción
 
 | Variable | Dónde | Descripción |
 |----------|-------|-------------|
-| `PORT` | Render | Puerto del servidor (Render lo asigna) |
-| `HOST` | Render | `0.0.0.0` |
-| `JWT_SECRET` | Render | Clave secreta para firmar tokens |
-| `SUPABASE_URL` | Render | URL de tu proyecto Supabase |
-| `SUPABASE_SERVICE_KEY` | Render | Service role key de Supabase |
-| `SENTRY_DSN` | Render (opcional) | DSN de Sentry para monitoreo |
-| `VITE_API_URL` | Vercel | URL del backend en Render |
+| `JWT_SECRET` | Secretos del Worker | Clave secreta para firmar tokens |
+| `DEFAULT_ADMIN_PASSWORD` | Secretos del Worker | Solo cuenta si la base está vacía y se crea el primer admin |
+| `SUPABASE_DATABASE_URL` | Hyperdrive | Cadena de conexión de Supabase configurada en Hyperdrive, no en el código |
+| `SPIKE_TENANT_ID` / `SPIKE_TEST_PASSWORD` | Secretos del spike | Solo para la prueba de medición en `cloudflare-spike/` |
 
 ## Mantenimiento
 
@@ -212,7 +198,7 @@ Frontend: `http://localhost:5173`
 
 ### Si algo falla
 
-1. **Error de conexión**: verifica que el backend esté corriendo en Render
+1. **Error de conexión**: verifica `/api/health` en el Worker y que Hyperdrive apunte a Supabase
 2. **Importación no funciona**: revisa que el archivo tenga las columnas correctas (nombre, precio, cantidad)
 3. **Stock incorrecto**: usa "Revertir" en la transacción o ajusta manualmente con movimientos
 4. **Login no funciona**: ejecuta `SELECT * FROM usuarios` en la DB para verificar usuarios
