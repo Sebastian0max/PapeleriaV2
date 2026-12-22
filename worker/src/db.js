@@ -8,7 +8,7 @@ function connectionString(env) {
 function adapter(executor) {
   return {
     async query(text, params = []) {
-      const rows = await executor.unsafe(text, params);
+      const rows = await executor.unsafe(text, params.map((param) => (param === undefined ? null : param)));
       return { rows: [...rows], rowCount: rows.count ?? rows.length };
     }
   };
