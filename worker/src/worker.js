@@ -3,6 +3,7 @@ import { withTenantTransaction } from "./db.js";
 import { handleProducts } from "./products.js";
 import { handleSales } from "./sales.js";
 import { handleTransactions } from "./transactions.js";
+import { handleReports } from "./reports.js";
 
 export default {
   async fetch(request, env) {
@@ -22,6 +23,10 @@ export default {
       if (url.pathname === "/api/transacciones" || url.pathname.startsWith("/api/transacciones/")) {
         const segments = url.pathname.replace(/^\/api\/transacciones\/?/, "").split("/").filter(Boolean);
         return await withTenantTransaction(env, request, (client, tenantId) => handleTransactions(request, env, client, tenantId, segments));
+      }
+      if (url.pathname === "/api/reportes" || url.pathname.startsWith("/api/reportes/")) {
+        const segments = url.pathname.replace(/^\/api\/reportes\/?/, "").split("/").filter(Boolean);
+        return await withTenantTransaction(env, request, (client, tenantId) => handleReports(request, env, client, tenantId, segments));
       }
       if (url.pathname.startsWith("/api/")) {
         throw notFound();
