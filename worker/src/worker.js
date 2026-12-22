@@ -1,4 +1,6 @@
 import { errorResponse, notFound } from "./errors.js";
+import { withTenantTransaction } from "./db.js";
+import { handleProducts } from "./products.js";
 
 export default {
   async fetch(request, env) {
@@ -6,6 +8,10 @@ export default {
     try {
       if (url.pathname === "/api/health") {
         return Response.json({ ok: true, service: "papeleria-worker" });
+      }
+      if (url.pathname === "/api/productos" || url.pathname.startsWith("/api/productos/")) {
+        const segments = url.pathname.replace(/^\/api\/productos\/?/, "").split("/").filter(Boolean);
+        return await withTenantTransaction(env, request, (client, tenantId) => handleProducts(request, env, client, tenantId, segments));
       }
       if (url.pathname.startsWith("/api/")) {
         throw notFound();
