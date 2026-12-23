@@ -447,13 +447,14 @@ function VenderView({ token, products, canCrear, onDone }) {
   }, [products, query]);
 
   function stockOf(p) { return Number(p.cantidad_stock) || 0; }
+  function minOf(p) { return Number(p.stock_minimo) > 0 ? Number(p.stock_minimo) : 5; }
   function inCart(id) { const l = cart.find(x => String(x.id) === String(id)); return l ? l.cantidad : 0; }
 
   function add(p) {
     if (!canCrear || busy) return;
     const s = stockOf(p);
-    if (s <= 0) { setError(`"${p.nombre}" está agotado.`); return; }
-    if (inCart(p.id) + 1 > s) { setError(`Solo hay ${s} unidades de "${p.nombre}".`); return; }
+    if (s <= 0) { setError(`No quedan unidades de ${p.nombre}`); return; }
+    if (inCart(p.id) + 1 > s) { setError(`No quedan unidades de ${p.nombre}`); return; }
     setError("");
     setCart(prev => {
       const f = prev.find(x => String(x.id) === String(p.id));
@@ -479,7 +480,7 @@ function VenderView({ token, products, canCrear, onDone }) {
       if (!p) { setError("Un producto del carrito ya no existe. Actualiza la página."); return; }
       if (p.activo === 0 || p.activo === false) { setError(`"${p.nombre}" ya no está disponible.`); return; }
       if (!p.precio || Number(p.precio) <= 0) { setError(`"${p.nombre}" no tiene un precio válido.`); return; }
-      if (l.cantidad > stockOf(p)) { setError(`Solo hay ${stockOf(p)} unidades de "${p.nombre}".`); return; }
+      if (l.cantidad > stockOf(p)) { setError(`No quedan unidades de ${p.nombre}`); return; }
     }
     setBusy(true);
     setError("");
@@ -524,7 +525,7 @@ function VenderView({ token, products, canCrear, onDone }) {
                 <div className="sell-item" key={p.id}>
                   <div className="sell-item-info">
                     <strong>{p.nombre}</strong>
-                    <span className="muted">Quedan {s}</span>
+                    <span className="muted">Quedan {s}{!agotado && s <= minOf(p) ? <span className="stock-low-label"> · pocas unidades</span> : null}</span>
                   </div>
                   <div className="sell-item-right">
                     <span className="sell-price">${Number(p.precio).toLocaleString("es-CO")}</span>
@@ -535,7 +536,7 @@ function VenderView({ token, products, canCrear, onDone }) {
                 </div>
               );
             })}
-            {filtered.length === 0 && <p className="muted empty-note">No hay productos que coincidan con la búsqueda.</p>}
+            {filtered.length === 0 && <p className="muted empty-note">No hay productos</p>}
           </div>
         </div>
 
