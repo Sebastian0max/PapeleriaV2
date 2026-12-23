@@ -346,7 +346,7 @@ function Dashboard({ session, onLogout }) {
           <span className="brand-mark">P</span>
           <div>
             <h1>Papelería</h1>
-            <span className="brand-user">{session.user.usuario} · {session.user.rol}</span>
+            <span className="brand-user">{session.user.usuario}</span>
           </div>
         </div>
         <nav className="tabs" aria-label="Navegación principal">
@@ -363,6 +363,7 @@ function Dashboard({ session, onLogout }) {
           )}
         </nav>
         <div className="header-actions">
+          <span className="role-pill">{session.user.rol}</span>
           <button className="btn-ghost" onClick={onLogout} aria-label="Salir"><LogOut size={18} />Salir</button>
         </div>
       </header>
@@ -1398,7 +1399,7 @@ function UsersPanel({ token }) {
   return (
     <div className="panel sub-panel">
       <div className="panel-head">
-        <div><h3>Usuarios</h3><p className="muted">Crea o desactiva usuarios.</p></div>
+        <div><h3>Usuarios</h3></div>
       </div>
       {error && <p className="error">{error}</p>}
       <form className="user-form" onSubmit={create}>
