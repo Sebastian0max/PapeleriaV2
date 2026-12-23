@@ -7,6 +7,7 @@
   },
   "scripts": {
     "build": "npm install --prefix core --omit=dev",
-    "start": "node core/src/index.js"
+    "start": "node core/src/index.js",
+    "e2e": "npm --prefix e2e run e2e"
   }
 }
