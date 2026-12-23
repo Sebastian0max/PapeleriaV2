@@ -356,7 +356,6 @@ function Dashboard({ session, onLogout }) {
           )}
         </nav>
         <div className="header-actions">
-          <span className="role-pill">{session.user.rol}</span>
           <button className="btn-ghost" onClick={onLogout} aria-label="Salir"><LogOut size={18} />Salir</button>
         </div>
       </header>
