@@ -81,7 +81,8 @@ img { max-width: 100%; display: block; }
   color: var(--danger);
   border-color: #ead2cf;
 }
-.btn-small { min-height: 40px; padding: 0 12px; font-size: 15px; }
+.btn-small { min-height: 44px; padding: 0 12px; font-size: 15px; }
+.stock-low-label { color: #8a5300; font-weight: 700; }
 .btn-add { min-width: 110px; }
 
 input, select {
@@ -93,7 +94,7 @@ input, select {
   background: var(--surface);
   color: var(--text);
 }
-input:focus, select:focus, button:focus-visible {
+input:focus, select:focus, button:focus-visible, a:focus-visible {
   outline: 2px solid #b9d7ca;
   outline-offset: 1px;
   border-color: #7aa992;
@@ -594,8 +595,10 @@ label { display: grid; gap: 6px; font-size: 15px; font-weight: 600; color: var(-
   .sell-list { padding: 16px 0; }
   .cart-lines { padding: 16px 0; }
   .cart-footer { padding: 16px 0 0; margin-left: 16px; margin-right: 16px; }
-  .sell-item { flex-direction: column; align-items: flex-start; }
-  .sell-item-right { width: 100%; justify-content: space-between; }
+  .sell-item { flex-direction: row; align-items: center; }
+  .sell-item-right { width: auto; justify-content: flex-end; gap: 12px; }
+  .sell-price { min-width: 64px; }
+  .btn-add { min-width: 96px; min-height: 44px; }
   .cart-line { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
   .cart-line-total { grid-column: 2; }
   .cart-total strong { font-size: 34px; }
@@ -610,16 +613,21 @@ label { display: grid; gap: 6px; font-size: 15px; font-weight: 600; color: var(-
   .modal-actions button { width: 100%; }
 }
 
-/* Sticky confirm on small screens */
 @media (max-width: 700px) {
   .sell-layout { gap: 16px; }
+  .sell-page { padding-bottom: 190px; }
   .cart-footer {
-    position: sticky;
-    bottom: 0;
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    margin: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
     background: var(--surface);
-    padding-bottom: 16px;
-    box-shadow: 0 -8px 12px rgba(255,255,255,0.92);
-    z-index: 5;
+    box-shadow: 0 -8px 24px rgba(31, 38, 35, 0.16);
+    z-index: 30;
   }
   .confirm-btn { min-height: 64px; }
 }

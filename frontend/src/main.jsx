@@ -68,6 +68,13 @@ function saleTimeBogota(fecha) {
   return new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
 }
 
+function formatFechaBogota(fecha) {
+  if (!fecha) return "";
+  const d = new Date(String(fecha).replace(" ", "T"));
+  if (Number.isNaN(d.getTime())) return String(fecha);
+  return new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
+}
+
 function App() {
   const [session, setSession] = useState(null);
   if (!session) return <Login onLogin={setSession} />;
@@ -178,7 +185,7 @@ function RevertModal({ isOpen, transaccion, onConfirm, onCancel }) {
           Producto: {transaccion?.producto_nombre}{"\n"}
           Cantidad: {transaccion?.cantidad} uds{"\n"}
           Tipo: {transaccion?.tipo}{"\n"}
-          Fecha: {transaccion?.fecha}
+          Fecha: {formatFechaBogota(transaccion?.fecha)}
         </p>
         {error && <p className="error" style={{ margin: "8px 0" }}>{error}</p>}
         <label>
@@ -406,7 +413,7 @@ function Dashboard({ session, onLogout }) {
       <ConfirmModal
         isOpen={!!saleToDelete}
         title="Eliminar venta"
-        content={saleToDelete ? `Producto: ${saleToDelete.producto_nombre}\nCantidad: ${saleToDelete.cantidad}\nTotal: $${saleToDelete.total}\nFecha: ${saleToDelete.fecha}\n\n¿Anular esta venta? El stock será devuelto al inventario.` : ""}
+        content={saleToDelete ? `Producto: ${saleToDelete.producto_nombre}\nCantidad: ${saleToDelete.cantidad}\nTotal: $${saleToDelete.total}\nFecha: ${formatFechaBogota(saleToDelete.fecha)}\n\n¿Anular esta venta? El stock será devuelto al inventario.` : ""}
         onConfirm={confirmDeleteSale}
         onCancel={() => setSaleToDelete(null)}
         busy={deleting}
@@ -989,8 +996,8 @@ function TransaccionesView({ token, products, user, onRevert, canRevert, reloadK
       </div>
 
       <div className="filters tx-filters">
-        <label>Desde<input name="tx-fecha_desde" type="date" value={filters.fechaDesde} onChange={(e) => setFilters({ ...filters, fechaDesde: e.target.value })} /></label>
-        <label>Hasta<input name="tx-fecha_hasta" type="date" value={filters.fechaHasta} onChange={(e) => setFilters({ ...filters, fechaHasta: e.target.value })} /></label>
+        <label>Desde<input name="tx-fecha_desde" type="date" lang="es" value={filters.fechaDesde} onChange={(e) => setFilters({ ...filters, fechaDesde: e.target.value })} /></label>
+        <label>Hasta<input name="tx-fecha_hasta" type="date" lang="es" value={filters.fechaHasta} onChange={(e) => setFilters({ ...filters, fechaHasta: e.target.value })} /></label>
         <label>Producto<input name="tx-producto" placeholder="Buscar producto" value={filters.producto} onChange={(e) => setFilters({ ...filters, producto: e.target.value })} /></label>
         <div className="filter-actions"><button className="btn-secondary" onClick={load}>Filtrar</button></div>
       </div>
@@ -1020,7 +1027,7 @@ function TransaccionesView({ token, products, user, onRevert, canRevert, reloadK
                 const tipoLabel = t.revertida ? "Cancelada" : t.tipo;
                 return (
                   <tr key={t.id} className={t.revertida ? "is-reverted" : ""}>
-                    <td className="tx-fecha">{t.fecha}</td>
+                    <td className="tx-fecha">{formatFechaBogota(t.fecha)}</td>
                     <td>
                       <strong>{t.producto_nombre || "Producto"}</strong>
                       {(t.nota || t.usuario_nombre || t.motivo_reversion) && <small className="tx-meta">{[t.usuario_nombre, t.nota, t.revertida && t.motivo_reversion ? `Motivo: ${t.motivo_reversion}` : null].filter(Boolean).join(" · ")}</small>}
@@ -1494,8 +1501,8 @@ function ImportLogPanel({ token }) {
         <div><h3>Bitácora de importaciones</h3><p className="muted">Cambios hechos por importaciones.</p></div>
       </div>
       <div className="filters">
-        <label>Desde<input name="log-fecha_desde" type="date" value={filters.fechaDesde} onChange={(e) => setFilters({ ...filters, fechaDesde: e.target.value })} /></label>
-        <label>Hasta<input name="log-fecha_hasta" type="date" value={filters.fechaHasta} onChange={(e) => setFilters({ ...filters, fechaHasta: e.target.value })} /></label>
+        <label>Desde<input name="log-fecha_desde" type="date" lang="es" value={filters.fechaDesde} onChange={(e) => setFilters({ ...filters, fechaDesde: e.target.value })} /></label>
+        <label>Hasta<input name="log-fecha_hasta" type="date" lang="es" value={filters.fechaHasta} onChange={(e) => setFilters({ ...filters, fechaHasta: e.target.value })} /></label>
         <label>Producto<input name="log-producto" placeholder="Producto" value={filters.producto} onChange={(e) => setFilters({ ...filters, producto: e.target.value })} /></label>
         <div className="filter-actions"><button className="btn-secondary" onClick={load}>Filtrar</button></div>
       </div>
@@ -1504,7 +1511,7 @@ function ImportLogPanel({ token }) {
           <div className="row simple-row" key={log.id}>
             <div><strong>{log.producto_nombre}</strong><span className="muted">{log.archivo_origen} · {log.usuario_admin}</span></div>
             <span>{log.tipo_cambio}</span>
-            <span className="muted">{log.fecha_hora}</span>
+            <span className="muted">{formatFechaBogota(log.fecha_hora)}</span>
           </div>
         ))}
         {logs.length === 0 && <p className="muted">Sin registros.</p>}

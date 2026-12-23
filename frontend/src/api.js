@@ -23,7 +23,7 @@ export function apiUrl(path) {
 export function friendlyErrorMessage(err, fallback) {
   const msg = err && err.message ? String(err.message) : "";
   if (!msg || msg === "Failed to fetch" || msg === "NetworkError when attempting to fetch resource." || msg.includes("NetworkError") || msg.includes("fetch")) {
-    return "No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.";
+    return "Sin conexión. Intenta de nuevo.";
   }
   if (/^Error del servidor \(5\d\d\)$/.test(msg) || msg === "Error de servidor") {
     return "Ocurrió un problema en el servidor. Intenta de nuevo en un momento.";
@@ -88,7 +88,7 @@ export function api(token, path, options = {}) {
     return data;
   }).catch((err) => {
     if (err instanceof TypeError || /Failed to fetch|NetworkError/i.test(String(err.message || ""))) {
-      throw new Error("No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.");
+      throw new Error("Sin conexión. Intenta de nuevo.");
     }
     throw err;
   });
