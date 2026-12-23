@@ -117,7 +117,6 @@ function Login({ onLogin }) {
       <form className="login-panel" onSubmit={submit}>
         <div className="login-brand"><Boxes size={28} /><span>Papelería</span></div>
         <h1>Ingreso</h1>
-        <p className="muted">Ingresa con tu usuario y contraseña.</p>
         <label>Usuario<input name="usuario" placeholder="Usuario" value={usuario} onChange={(e) => setUsuario(e.target.value)} autoFocus autoComplete="username" /></label>
         <label>Contraseña<input name="password" placeholder="Contraseña" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
         {error && <p className="error">{error}</p>}
@@ -509,7 +508,6 @@ function VenderView({ token, products, canCrear, onDone }) {
           <div className="panel-head">
             <div>
               <h2>Vender</h2>
-              <p className="muted">Busca un producto y agrégalo a la venta.</p>
             </div>
           </div>
           <label className="search search-large" aria-label="Buscar producto">
@@ -550,7 +548,6 @@ function VenderView({ token, products, canCrear, onDone }) {
             </div>
           </div>
           <div className="cart-lines">
-            {cart.length === 0 && <p className="muted empty-note">Agrega productos desde la lista.</p>}
             {cart.map(l => {
               const p = byId[String(l.productoId)];
               if (!p) return null;
@@ -714,7 +711,6 @@ function InventarioView({ products, lowStockCount, outOfStockCount, search, setS
         <div className="panel-head">
           <div>
             <h2>Inventario</h2>
-            <p className="muted">Productos con pocas unidades o agotados aparecen primero.</p>
           </div>
           {canAdmin("productos:crear") && (
             <button className="btn-primary" onClick={() => setShowAdd(s => !s)}>{showAdd ? "Cerrar" : "Producto nuevo"}</button>
@@ -988,7 +984,6 @@ function TransaccionesView({ token, products, user, onRevert, canRevert, reloadK
       <div className="panel-head">
         <div>
           <h2>Historial</h2>
-          <p className="muted">Ventas y movimientos. Puedes anular una venta o restaurarla con contraseña de administrador.</p>
         </div>
         <button className="btn-ghost" onClick={() => downloadExcel(token, "/exportar/ventas", "ventas.xlsx", onExportError)} title="Exportar ventas"><Download size={16} /> Exportar</button>
       </div>
@@ -1091,7 +1086,6 @@ function Ganancias({ token, onExportError }) {
       <div className="panel-head">
         <div>
           <h2>Ganancias</h2>
-          <p className="muted">Resumen del periodo seleccionado.</p>
         </div>
         <div className="gain-tools">
           <div className="period-filters" role="tablist" aria-label="Periodo">
@@ -1196,7 +1190,6 @@ function Config({ token, can, user, onExportError, onImported }) {
       <div className="panel-head">
         <div>
           <h2>Más</h2>
-          <p className="muted">Elige una sección. Cada una carga solo cuando la abres.</p>
         </div>
       </div>
 
@@ -1576,7 +1569,7 @@ function TrashPanel({ token }) {
   return (
     <div className="panel sub-panel">
       <div className="panel-head">
-        <div><h3>Papelera</h3><p className="muted">Productos eliminados que aún se pueden restaurar.</p></div>
+        <div><h3>Papelera</h3></div>
         <button className="danger" onClick={purgeAll} disabled={busy}>{busy ? <Loader2 size={16} className="spin" /> : <Trash2 size={16} />}Purgar antiguos</button>
       </div>
       {message && <p className="muted">{message}</p>}
