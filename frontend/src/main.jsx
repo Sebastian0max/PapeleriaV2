@@ -1173,7 +1173,7 @@ function Ganancias({ token, onExportError }) {
   );
 }
 function Config({ token, can, user, onExportError, onImported }) {
-  const [section, setSection] = useState("");
+  const [section, setSection] = useState(() => (can("usuarios:ver") ? "usuarios" : can("roles:ver") ? "roles" : can("importacion:ver") ? "importacion" : "exportacion"));
   function dl(path, filename) { downloadExcel(token, path, filename, onExportError); }
 
   const sections = [
@@ -1237,7 +1237,6 @@ function Config({ token, can, user, onExportError, onImported }) {
             </div>
           </>
         )}
-        {section === "" && <p className="muted empty-note">Selecciona una sección para ver su contenido.</p>}
       </div>
     </section>
   );
