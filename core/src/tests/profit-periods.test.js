@@ -40,9 +40,10 @@ describe("profit report periods", () => {
 
     const createdAt = [
       "NOW()",
-      "NOW() - INTERVAL '2 days'",
+      "DATE_TRUNC('day', NOW() AT TIME ZONE 'America/Bogota') AT TIME ZONE 'America/Bogota'",
+      "DATE_TRUNC('day', NOW() AT TIME ZONE 'America/Bogota') AT TIME ZONE 'America/Bogota' - INTERVAL '1 minute'",
       "DATE_TRUNC('week', NOW() AT TIME ZONE 'America/Bogota') AT TIME ZONE 'America/Bogota' - INTERVAL '1 minute'",
-      "NOW() - INTERVAL '40 days'"
+      "DATE_TRUNC('month', NOW() AT TIME ZONE 'America/Bogota') AT TIME ZONE 'America/Bogota' - INTERVAL '1 minute'"
     ];
     for (const [index, expression] of createdAt.entries()) {
       const folio = `VTA-PERIODO-${index}-${Date.now()}`;
@@ -69,9 +70,18 @@ describe("profit report periods", () => {
       return response.json();
     };
 
-    expect((await report("dia")).totalGanancia).toBe(900);
-    expect((await report("semana")).totalGanancia).toBe(1800);
-    expect((await report("mes")).totalGanancia).toBe(2700);
+    const { rows: expectedRows } = await pool.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE created_at AT TIME ZONE 'America/Bogota' >= DATE_TRUNC('day', NOW() AT TIME ZONE 'America/Bogota'))::INTEGER AS dia,
+         COUNT(*) FILTER (WHERE created_at AT TIME ZONE 'America/Bogota' >= DATE_TRUNC('week', NOW() AT TIME ZONE 'America/Bogota'))::INTEGER AS semana,
+         COUNT(*) FILTER (WHERE created_at AT TIME ZONE 'America/Bogota' >= DATE_TRUNC('month', NOW() AT TIME ZONE 'America/Bogota'))::INTEGER AS mes
+       FROM ventas WHERE tenant_id = $1`,
+      [tenantId]
+    );
+    const expected = expectedRows[0];
+    expect((await report("dia")).totalGanancia).toBe(expected.dia * 900);
+    expect((await report("semana")).totalGanancia).toBe(expected.semana * 900);
+    expect((await report("mes")).totalGanancia).toBe(expected.mes * 900);
 
     const evolution = await app.inject({
       method: "GET",
