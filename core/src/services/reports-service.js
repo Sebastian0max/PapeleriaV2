@@ -162,13 +162,13 @@ async function getProfitReportPostgres(client, tenantId, periodo) {
 async function getProfitEvolutionPostgres(client, tenantId, periodo) {
   const periodStart = periodo === "dia" ? DAY_START : periodo === "semana" ? WEEK_START : MONTH_START;
   const { rows } = await client.query(
-    `SELECT DATE(v.created_at ${LOCAL}) AS dia,
+    `SELECT to_char(DATE(v.created_at ${LOCAL}), 'YYYY-MM-DD') AS dia,
             COALESCE(SUM(vd.subtotal - (vd.cantidad * COALESCE(NULLIF(vd.costo_unitario, 0), p.precio_compra))), 0) AS ganancia
      FROM ventas_detalle vd
      JOIN productos p ON p.id = vd.producto_id
      JOIN ventas v ON v.id = vd.venta_id
      WHERE vd.tenant_id = $1 AND v.created_at ${LOCAL} >= ${periodStart} AND ${SALE_FILTER}
-     GROUP BY DATE(v.created_at ${LOCAL}) ORDER BY dia`,
+     GROUP BY to_char(DATE(v.created_at ${LOCAL}), 'YYYY-MM-DD') ORDER BY dia`,
     [tenantId]
   );
   return rows;

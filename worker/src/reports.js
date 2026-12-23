@@ -156,24 +156,19 @@ async function getProfitReport(client, tenantId, periodo) {
   };
 }
 
-function formatDia(value) {
-  const text = value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
-  return `${text}T05:00:00.000Z`;
-}
-
 async function getProfitEvolution(client, tenantId, periodo) {
   const start = periodStart(periodo);
   const { rows } = await client.query(
-    `SELECT DATE(v.created_at ${LOCAL}) AS dia,
+    `SELECT to_char(DATE(v.created_at ${LOCAL}), 'YYYY-MM-DD') AS dia,
             COALESCE(SUM(vd.subtotal - (vd.cantidad * COALESCE(NULLIF(vd.costo_unitario, 0), p.precio_compra))), 0) AS ganancia
      FROM ventas_detalle vd
      JOIN productos p ON p.id = vd.producto_id
      JOIN ventas v ON v.id = vd.venta_id
      WHERE vd.tenant_id = $1 AND v.created_at ${LOCAL} >= ${start} AND ${SALE_FILTER}
-     GROUP BY DATE(v.created_at ${LOCAL}) ORDER BY dia`,
+     GROUP BY to_char(DATE(v.created_at ${LOCAL}), 'YYYY-MM-DD') ORDER BY dia`,
     [tenantId]
   );
-  return rows.map((row) => ({ dia: formatDia(row.dia), ganancia: String(row.ganancia) }));
+  return rows.map((row) => ({ dia: String(row.dia), ganancia: String(row.ganancia) }));
 }
 
 export async function handleReports(request, env, client, tenantId, segments) {
