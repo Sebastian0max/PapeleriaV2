@@ -57,9 +57,20 @@ Foco visible visible en modal de anulación (correcto), botones con nombre en su
 
 ## Correcciones aplicadas
 
-Se completa al final de esta revisión (ver commits por corrección y capturas `despues-*.png`).
+- Textos explicativos bajo títulos eliminados en Vender, Inventario, Historial, Ganancias, Más, Usuarios, Papelera y login.
+- “Más” abre directamente en la primera sección disponible (Usuarios para el administrador); ya no hay pantalla vacía.
+- Encabezado: el usuario aparece una vez en la marca y el rol una vez en la píldora superior. Ya no se duplica el rol.
+- Vender en celular: el total y “Confirmar venta” quedan fijos abajo con espacio inferior en la página para no tapar la lista; precio y botón “Agregar” alineados en la misma fila; botones táctiles de 44 px (`btn-small`, agregar, cantidades).
+- “Pocas unidades” también se muestra en Vender cuando el stock no supera el mínimo efectivo (el configurado o 5 si es 0).
+- Estados y errores breves: “No hay productos”, “Sin conexión. Intenta de nuevo”, “No quedan unidades de {nombre}” y “La papelera está vacía.”.
+- Historial: fechas formateadas en `America/Bogota` (`22/12/2026, 22:15`) en filas y modal, en vez del ISO crudo. Los inputs de fecha llevan `lang="es"`, aunque Chromium puede seguir mostrando su formato regional según el idioma del navegador.
+- Accesibilidad: foco visible también para enlaces (`:focus-visible`), alto mínimo 44 px en controles táctiles; las etiquetas de formularios se mantienen envolviendo cada input.
+
+Capturas de verificación: `docs/capturas/despues-*.png` (mismas pantallas y tamaños que `antes-*.png`).
 
 ## Pendiente conocido
 
 - CPU real en la nube: se mide al desplegar el spike; en local solo hay tiempos de pared.
-- Lector de pantalla real: no disponible en este entorno; la revisión de accesibilidad es visual y de código.
+- Lector de pantalla real y contraste medido con herramientas: no disponibles en este entorno; la accesibilidad se revisó visualmente y en código. El detector automático de Impeccable no se ejecutó (sin scripts instalados, por decisión expresa).
+- El formato visual de los inputs `type="date"` depende del navegador/idioma del sistema operativo, aun con `lang="es"`.
+- `papeleria-ui` no existe como skill en esta sesión; se trabajó con `frontend-ui-engineering` e Impeccable (crítica/auditoría) por su nombre.
