@@ -1169,7 +1169,7 @@ function Ganancias({ token, onExportError }) {
                           <td><strong>{p.nombre}</strong></td>
                           <td>${Number(p.costo || 0).toLocaleString("es-CO")}</td>
                           <td>${Number(p.precio || 0).toLocaleString("es-CO")}</td>
-                          <td>{p.cantidad_vendida}</td>
+                          <td>{Number(p.cantidad_vendida)}</td>
                           <td className={perdida ? "col-perdida" : ""}>{Number(p.margen || 0).toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%</td>
                           <td className={perdida ? "col-perdida" : "col-ganancia-total"}>${Number(p.ganancia_total || 0).toLocaleString("es-CO")}</td>
                         </tr>

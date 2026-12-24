@@ -104,11 +104,15 @@ describe("paridad reportes Fastify vs Worker", () => {
 
   it("devuelve las mismas ganancias por periodo sin depender del día de la semana", async () => {
     const profitExpr = "vd.subtotal - (vd.cantidad * COALESCE(NULLIF(vd.costo_unitario, 0), p.precio_compra))";
+    const costExpr = "(vd.cantidad * COALESCE(NULLIF(vd.costo_unitario, 0), p.precio_compra))";
     const [expected] = await state.sql.unsafe(
       `SELECT
          COALESCE(SUM(${profitExpr}) FILTER (WHERE v.created_at ${LOCAL} >= ${DAY_START}), 0)::NUMERIC(14,2) AS dia,
          COALESCE(SUM(${profitExpr}) FILTER (WHERE v.created_at ${LOCAL} >= ${WEEK_START}), 0)::NUMERIC(14,2) AS semana,
-         COALESCE(SUM(${profitExpr}) FILTER (WHERE v.created_at ${LOCAL} >= ${MONTH_START}), 0)::NUMERIC(14,2) AS mes
+         COALESCE(SUM(${profitExpr}) FILTER (WHERE v.created_at ${LOCAL} >= ${MONTH_START}), 0)::NUMERIC(14,2) AS mes,
+         COALESCE(SUM(${costExpr}) FILTER (WHERE v.created_at ${LOCAL} >= ${DAY_START}), 0)::NUMERIC(14,2) AS costo_dia,
+         COALESCE(SUM(${costExpr}) FILTER (WHERE v.created_at ${LOCAL} >= ${WEEK_START}), 0)::NUMERIC(14,2) AS costo_semana,
+         COALESCE(SUM(${costExpr}) FILTER (WHERE v.created_at ${LOCAL} >= ${MONTH_START}), 0)::NUMERIC(14,2) AS costo_mes
        FROM ventas_detalle vd
        JOIN productos p ON p.id = vd.producto_id
        JOIN ventas v ON v.id = vd.venta_id
@@ -122,6 +126,8 @@ describe("paridad reportes Fastify vs Worker", () => {
       assert.equal(workerResponse.status, fastifyResponse.statusCode);
       assert.deepEqual(workerResponse.body, fastifyResponse.json());
       assert.equal(workerResponse.body.totalGanancia, Number(expected[periodo]));
+      assert.equal(workerResponse.body.totalCosto, Number(expected[`costo_${periodo}`]));
+      assert.equal(workerResponse.body.totalIngresos - workerResponse.body.totalCosto, workerResponse.body.totalGanancia);
     }
 
     const dia = await callWorker(state, "/reportes/ganancias?periodo=dia", { role: "admin" });

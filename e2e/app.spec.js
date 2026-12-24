@@ -61,8 +61,10 @@ test("administrador crea producto, registra llegada, anula y ve Ganancias", asyn
   const lapiceroRow = page.locator("tr", { hasText: "Lapicero" }).first();
   await expect(lapiceroRow).toContainText(/80,0\s*%/);
   const cantidadCell = lapiceroRow.locator("td").nth(3);
-  await expect(cantidadCell).not.toBeEmpty();
-  expect(Number((await cantidadCell.innerText()).replace(/\./g, ""))).toBeGreaterThan(0);
+  const cantidadText = (await cantidadCell.innerText()).trim();
+  expect(cantidadText.length).toBeGreaterThan(0);
+  expect(cantidadText).toMatch(/^\d+$/);
+  expect(Number(cantidadText)).toBeGreaterThan(0);
 
   await expect(page.getByText("Costo", { exact: true }).first()).toBeVisible();
   const money = async (label) => {
