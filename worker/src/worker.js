@@ -4,6 +4,8 @@ import { handleProducts } from "./products.js";
 import { handleSales } from "./sales.js";
 import { handleTransactions } from "./transactions.js";
 import { handleReports } from "./reports.js";
+import { handleUsers } from "./users.js";
+import { handleRoles } from "./roles.js";
 
 export default {
   async fetch(request, env) {
@@ -27,6 +29,14 @@ export default {
       if (url.pathname === "/api/reportes" || url.pathname.startsWith("/api/reportes/")) {
         const segments = url.pathname.replace(/^\/api\/reportes\/?/, "").split("/").filter(Boolean);
         return await withTenantTransaction(env, request, (client, tenantId) => handleReports(request, env, client, tenantId, segments));
+      }
+      if (url.pathname === "/api/usuarios" || url.pathname.startsWith("/api/usuarios/")) {
+        const segments = url.pathname.replace(/^\/api\/usuarios\/?/, "").split("/").filter(Boolean);
+        return await withTenantTransaction(env, request, (client, tenantId) => handleUsers(request, env, client, tenantId, segments));
+      }
+      if (url.pathname === "/api/roles" || url.pathname.startsWith("/api/roles/")) {
+        const segments = url.pathname.replace(/^\/api\/roles\/?/, "").split("/").filter(Boolean);
+        return await withTenantTransaction(env, request, (client, tenantId) => handleRoles(request, env, client, tenantId, segments));
       }
       if (url.pathname.startsWith("/api/")) {
         throw notFound();
