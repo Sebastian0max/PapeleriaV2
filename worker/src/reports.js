@@ -107,7 +107,8 @@ async function getProfitReport(client, tenantId, periodo) {
   const start = periodStart(periodo);
   const summaryRes = await client.query(
     `SELECT COALESCE(SUM(vd.subtotal - (vd.cantidad * COALESCE(NULLIF(vd.costo_unitario, 0), p.precio_compra))), 0)::NUMERIC(14,2) AS "totalGanancia",
-            COALESCE(SUM(vd.subtotal), 0)::NUMERIC(14,2) AS "totalIngresos"
+            COALESCE(SUM(vd.subtotal), 0)::NUMERIC(14,2) AS "totalIngresos",
+            COALESCE(SUM(vd.cantidad * COALESCE(NULLIF(vd.costo_unitario, 0), p.precio_compra)), 0)::NUMERIC(14,2) AS "totalCosto"
      FROM ventas_detalle vd
      JOIN productos p ON p.id = vd.producto_id
      JOIN ventas v ON v.id = vd.venta_id
@@ -151,6 +152,7 @@ async function getProfitReport(client, tenantId, periodo) {
   return {
     totalGanancia: Number(summary.totalGanancia) || 0,
     totalIngresos: Number(summary.totalIngresos) || 0,
+    totalCosto: Number(summary.totalCosto) || 0,
     costosEstimados: Boolean(estimatedRes.rows[0]?.estimados),
     products
   };

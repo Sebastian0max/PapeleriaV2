@@ -57,6 +57,28 @@ test("administrador crea producto, registra llegada, anula y ve Ganancias", asyn
   await page.getByRole("button", { name: "Ganancias" }).click();
   await expect(page.getByRole("heading", { name: "Ganancias" })).toBeVisible();
   await expect(page.getByText("Lapicero")).toBeVisible();
+
+  const lapiceroRow = page.locator("tr", { hasText: "Lapicero" }).first();
+  await expect(lapiceroRow).toContainText(/80,0\s*%/);
+  const cantidadCell = lapiceroRow.locator("td").nth(3);
+  await expect(cantidadCell).not.toBeEmpty();
+  expect(Number((await cantidadCell.innerText()).replace(/\./g, ""))).toBeGreaterThan(0);
+
+  await expect(page.getByText("Costo", { exact: true }).first()).toBeVisible();
+  const money = async (label) => {
+    const card = page.locator(".gain-card", { hasText: label }).first();
+    const text = await card.innerText();
+    return Number(text.replace(/[^\d,.-]/g, "").replace(/\./g, "").replace(",", "."));
+  };
+  const ganancia = await money("Ganancia");
+  const ingresos = await money("Ingresos");
+  const costo = await money("Costo");
+  expect(costo).toBeGreaterThan(0);
+  expect(ingresos - costo).toBe(ganancia);
+
+  await expect(page.getByText("Evolución diaria")).toHaveCount(0);
+  await page.getByRole("button", { name: "Semana" }).click();
+  await expect(page.getByText("Evolución diaria")).toBeVisible();
 });
 
 test("celular 390px: Vender sin desborde y confirmar visible", async ({ page }) => {

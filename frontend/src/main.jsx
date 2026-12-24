@@ -1058,7 +1058,7 @@ function TransaccionesView({ token, products, user, onRevert, canRevert, reloadK
   );
 }
 function Ganancias({ token, onExportError }) {
-  const [data, setData] = useState({ products: [], totalGanancia: 0, totalIngresos: 0, costosEstimados: false });
+  const [data, setData] = useState({ products: [], totalGanancia: 0, totalIngresos: 0, totalCosto: 0, costosEstimados: false });
   const [evolution, setEvolution] = useState([]);
   const [periodo, setPeriodo] = useState("dia");
   const [loading, setLoading] = useState(true);
@@ -1118,12 +1118,17 @@ function Ganancias({ token, onExportError }) {
               <span className="gain-label">Ingresos</span>
               <strong className="gain-value">${Number(data.totalIngresos || 0).toLocaleString("es-CO")}</strong>
             </div>
+            <div className="gain-card">
+              <span className="gain-label">Costo</span>
+              <strong className="gain-value">${Number(data.totalCosto || 0).toLocaleString("es-CO")}</strong>
+            </div>
           </div>
 
           {data.costosEstimados && (
             <p className="warning-note">Algunos productos no tienen costo registrado. La ganancia puede estar estimada.</p>
           )}
 
+          {periodo !== "dia" && (
           <div className="chart-box">
             <h3>Evolución diaria</h3>
             {evolution.length > 0 ? (
@@ -1140,6 +1145,7 @@ function Ganancias({ token, onExportError }) {
               <p className="muted">No hay datos de evolución para este periodo.</p>
             )}
           </div>
+          )}
 
           {data.products.length === 0 ? <p className="muted">Sin datos en este periodo.</p> : (
             <div className="table-card">
@@ -1163,8 +1169,8 @@ function Ganancias({ token, onExportError }) {
                           <td><strong>{p.nombre}</strong></td>
                           <td>${Number(p.costo || 0).toLocaleString("es-CO")}</td>
                           <td>${Number(p.precio || 0).toLocaleString("es-CO")}</td>
-                          <td>{p.cantidad}</td>
-                          <td className={perdida ? "col-perdida" : ""}>{p.margen}%</td>
+                          <td>{p.cantidad_vendida}</td>
+                          <td className={perdida ? "col-perdida" : ""}>{Number(p.margen || 0).toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%</td>
                           <td className={perdida ? "col-perdida" : "col-ganancia-total"}>${Number(p.ganancia_total || 0).toLocaleString("es-CO")}</td>
                         </tr>
                       );

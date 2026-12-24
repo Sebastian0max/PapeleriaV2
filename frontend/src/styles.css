@@ -458,7 +458,7 @@ label { display: grid; gap: 6px; font-size: 15px; font-weight: 600; color: var(-
 .period-btn.active { background: var(--green-soft); color: var(--green); border-color: #cfe3d9; }
 .gain-cards {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 240px));
+  grid-template-columns: repeat(3, minmax(0, 240px));
   gap: 16px;
   padding: 18px 22px 0;
 }
