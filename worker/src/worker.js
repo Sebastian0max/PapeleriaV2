@@ -9,6 +9,7 @@ import { handleRoles } from "./roles.js";
 import { handleImports } from "./imports.js";
 import { handleExports } from "./exports.js";
 import { purgeExpiredRateLimits } from "./rate-limiter.js";
+import { handleAuth } from "./auth-routes.js";
 
 export default {
   async scheduled(event, env, ctx) {
@@ -65,6 +66,10 @@ export default {
       if (url.pathname === "/api/importaciones" || url.pathname.startsWith("/api/importaciones/")) {
         const segments = url.pathname.replace(/^\/api\/importaciones\/?/, "").split("/").filter(Boolean);
         return await withTenantTransaction(env, request, (client, tenantId) => handleImports(request, env, client, tenantId, segments));
+      }
+      if (url.pathname === "/api/auth" || url.pathname.startsWith("/api/auth/")) {
+        const segments = url.pathname.replace(/^\/api\/auth\/?/, "").split("/").filter(Boolean);
+        return await withTenantTransaction(env, request, (client, tenantId) => handleAuth(request, env, client, tenantId, segments));
       }
       if (url.pathname === "/api/exportar" || url.pathname.startsWith("/api/exportar/")) {
         const segments = url.pathname.replace(/^\/api\/exportar\/?/, "").split("/").filter(Boolean);
