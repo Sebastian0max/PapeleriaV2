@@ -8,8 +8,30 @@ import { handleUsers } from "./users.js";
 import { handleRoles } from "./roles.js";
 import { handleImports } from "./imports.js";
 import { handleExports } from "./exports.js";
+import { purgeExpiredRateLimits } from "./rate-limiter.js";
 
 export default {
+  async scheduled(event, env, ctx) {
+    const work = (async () => {
+      if (env.TENANT_ID) {
+        await withTenantTransaction(env, new Request("http://worker.test/api/health"), async (client) => {
+          await client.query("SELECT 1");
+          await purgeExpiredRateLimits(client);
+        });
+      } else {
+        const { default: postgres } = await import("postgres");
+        const sql = postgres(env.HYPERDRIVE?.connectionString || env.DATABASE_URL, { max: 1, prepare: false });
+        try {
+          await sql`SELECT 1`;
+        } finally {
+          await sql.end({ timeout: 2 }).catch(() => {});
+        }
+      }
+    })();
+    if (ctx?.waitUntil) ctx.waitUntil(work);
+    return work;
+  },
+
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
