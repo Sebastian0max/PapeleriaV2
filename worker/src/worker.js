@@ -7,6 +7,7 @@ import { handleReports } from "./reports.js";
 import { handleUsers } from "./users.js";
 import { handleRoles } from "./roles.js";
 import { handleImports } from "./imports.js";
+import { handleExports } from "./exports.js";
 
 export default {
   async fetch(request, env) {
@@ -42,6 +43,10 @@ export default {
       if (url.pathname === "/api/importaciones" || url.pathname.startsWith("/api/importaciones/")) {
         const segments = url.pathname.replace(/^\/api\/importaciones\/?/, "").split("/").filter(Boolean);
         return await withTenantTransaction(env, request, (client, tenantId) => handleImports(request, env, client, tenantId, segments));
+      }
+      if (url.pathname === "/api/exportar" || url.pathname.startsWith("/api/exportar/")) {
+        const segments = url.pathname.replace(/^\/api\/exportar\/?/, "").split("/").filter(Boolean);
+        return await withTenantTransaction(env, request, (client, tenantId) => handleExports(request, env, client, tenantId, segments));
       }
       if (url.pathname.startsWith("/api/")) {
         throw notFound();

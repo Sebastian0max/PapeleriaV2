@@ -11,7 +11,7 @@ export async function exportRoutes(app) {
   app.get("/productos", { preHandler: [app.requirePermission("exportar", "ver")] }, async (request, reply) => {
     const productos = await queryAll(request.client, request.tenantId,
       request.client
-        ? `SELECT p.id, p.nombre, p.stock AS cantidad_stock, p.precio_venta AS precio, p.stock_minimo, p.codigo AS codigo_barras, p.sku, p.categoria FROM productos p WHERE p.tenant_id = $1 ORDER BY p.nombre`
+        ? `SELECT p.id, p.nombre, p.stock AS cantidad_stock, p.precio_venta AS precio, p.stock_minimo, p.codigo AS codigo_barras, NULL AS sku, NULL AS categoria FROM productos p WHERE p.tenant_id = $1 ORDER BY p.nombre`
         : `SELECT p.id, p.nombre, p.cantidad_stock, p.precio, p.stock_minimo, p.codigo_barras, p.sku, p.categoria FROM productos p WHERE p.en_papelera = 0 ORDER BY p.nombre`,
       request.client ? [request.tenantId] : []
     );
