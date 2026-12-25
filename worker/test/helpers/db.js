@@ -9,6 +9,8 @@ export const DATABASE_URL = "postgres://postgres:papdev@127.0.0.1:55432/papeleri
 export const JWT_SECRET = "test-secret-de-al-menos-32-caracteres-123456";
 
 const TABLES = [
+  "import_previews",
+  "audit_log",
   "ventas_detalle",
   "ventas",
   "compras_detalle",

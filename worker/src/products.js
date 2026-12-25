@@ -20,6 +20,10 @@ const movementSchema = z.object({
   nota: z.string().optional()
 });
 
+export function normalizeProductName(value) {
+  return String(value || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
+}
+
 function mapProductRow(row) {
   if (!row) return null;
   return {

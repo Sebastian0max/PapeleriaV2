@@ -165,6 +165,15 @@ CREATE TABLE IF NOT EXISTS backups (
 
 ALTER TABLE ventas_detalle ADD COLUMN IF NOT EXISTS costo_unitario DECIMAL(12,2) NOT NULL DEFAULT 0;
 
+CREATE TABLE IF NOT EXISTS import_previews (
+  tenant_id UUID NOT NULL,
+  token VARCHAR(255) PRIMARY KEY,
+  admin_id UUID NOT NULL,
+  payload JSONB NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_productos_tenant ON productos(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_clientes_tenant ON clientes(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_users_tenant ON users(tenant_id);

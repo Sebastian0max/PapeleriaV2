@@ -65,13 +65,13 @@ export async function parseImportFile(file) {
   return { rows, filename };
 }
 
-export function buildImportPreview({ rows, filename, adminId, client, tenantId } = {}) {
+export async function buildImportPreview({ rows, filename, adminId, client, tenantId } = {}) {
   const nuevos = [];
   const actualizados = [];
   const errores = [];
   const seen = new Set();
 
-  rows.forEach((raw, index) => {
+  for (const [index, raw] of rows.entries()) {
     const rowNumber = raw.__rowNumber || index + 2;
     const sheetName = raw.__sheetName || null;
     const item = normalizeImportRow(raw);
@@ -81,12 +81,12 @@ export function buildImportPreview({ rows, filename, adminId, client, tenantId }
     if (key) seen.add(key);
     if (rowErrors.length > 0) {
       errores.push({ rowNumber, sheetName, row: item, errores: rowErrors });
-      return;
+      continue;
     }
-    const existing = findExistingProduct(item, { client, tenantId });
+    const existing = await findExistingProduct(item, { client, tenantId });
     if (!existing) {
       nuevos.push({ rowNumber, sheetName, nuevo: item });
-      return;
+      continue;
     }
     const changes = diffProduct(existing, item);
     if (changes.length > 0) {
@@ -100,7 +100,7 @@ export function buildImportPreview({ rows, filename, adminId, client, tenantId }
         cambios: changes
       });
     }
-  });
+  }
 
   const unchanged = rows.length - nuevos.length - actualizados.length - errores.length;
   const noQuantityColumn = rows.length > 0 &&
