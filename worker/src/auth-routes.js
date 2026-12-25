@@ -63,9 +63,13 @@ export async function handleAuth(request, env, client, tenantId, segments) {
   if (request.method === "POST" && first === "login") {
     const input = loginSchema.parse(await parseJson(request));
     const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "unknown";
-    const rl = await checkRateLimit(client, `login:${ip}`);
-    if (!rl.allowed) {
-      return Response.json({ message: `Demasiados intentos. Espera ${rl.retryAfter}s.` }, { status: 429 });
+    const rlIp = await checkRateLimit(client, `login:${tenantId}:${ip}:${input.usuario}`, 5);
+    if (!rlIp.allowed) {
+      return Response.json({ message: `Demasiados intentos. Espera ${rlIp.retryAfter}s.` }, { status: 429 });
+    }
+    const rlUser = await checkRateLimit(client, `login-user:${tenantId}:${input.usuario}`, 10);
+    if (!rlUser.allowed) {
+      return Response.json({ message: `Demasiados intentos. Espera ${rlUser.retryAfter}s.` }, { status: 429 });
     }
     const user = await findUserByUsername(client, tenantId, input.usuario);
     if (!user) {
@@ -75,9 +79,10 @@ export async function handleAuth(request, env, client, tenantId, segments) {
       return Response.json({ message: "Usuario o password incorrectos" }, { status: 401 });
     }
     const sessionUser = await getUserSessionById(client, tenantId, user.id);
-    await resetRateLimit(client, `login:${ip}`);
+    await resetRateLimit(client, `login:${tenantId}:${ip}:${input.usuario}`);
+    await resetRateLimit(client, `login-user:${tenantId}:${input.usuario}`);
     try {
-      const token = await signToken({ id: user.id, usuario: user.usuario, rol: sessionUser.rol, tenant_id: tenantId }, env.JWT_SECRET);
+      const token = await signToken({ id: user.id, usuario: user.usuario, rol: sessionUser.rol, tenant_id: tenantId }, env.JWT_SECRET, 12 * 3600);
       return Response.json({ token, user: sessionUser });
     } catch (error) {
       if (error instanceof ConfigurationError) throw error;

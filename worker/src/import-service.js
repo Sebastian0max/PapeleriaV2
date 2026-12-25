@@ -1,4 +1,3 @@
-import * as XLSX from "xlsx";
 import { HttpError } from "./errors.js";
 import { normalizeProductName } from "./products.js";
 
@@ -53,14 +52,16 @@ export async function parseImportFile(file) {
   }
   const buffer = await file.toBuffer();
   const filename = file.filename || "importacion";
-  const isCSV = /\.(csv|tsv|txt)$/i.test(filename);
-  let rows;
-  if (isCSV) {
-    rows = parseCsvBuffer(buffer);
-  } else {
-    rows = parseWorkbook(buffer);
+  return { rows: parseCsvBuffer(buffer), filename };
+}
+
+export function parseImportRowsJson(rows, filename = "importacion.json") {
+  if (!Array.isArray(rows)) {
+    const error = new Error("Las filas deben venir en JSON");
+    error.statusCode = 400;
+    throw error;
   }
-  return { rows, filename };
+  return { rows: rowsFromMatrix([Object.keys(rows[0] || {}), ...rows.map((row) => Object.values(row || {}))]), filename };
 }
 
 export async function buildImportPreview(client, tenantId, { rows, filename, adminId }) {
@@ -277,31 +278,31 @@ function parseNumber(value) {
   return Number.isFinite(result) ? result : Number.NaN;
 }
 
-function parseWorkbook(buffer) {
-  const workbook = XLSX.read(buffer, { type: "buffer", raw: false });
-  const allRows = [];
-  for (const sheetName of workbook.SheetNames) {
-    const sheet = workbook.Sheets[sheetName];
-    if (!sheet) continue;
-    const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: false, blankrows: true });
-    const sheetRows = rowsFromMatrix(matrix);
-    for (const row of sheetRows) row.__sheetName = sheetName;
-    allRows.push(...sheetRows);
-  }
-  return allRows;
-}
-
 function parseCsvBuffer(buffer) {
-  let text = buffer.toString("utf-8");
-  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
-  const delimiter = detectCsvDelimiter(text);
-  const workbook = XLSX.read(text, { type: "string", raw: false, FS: delimiter });
-  const sheet = workbook.Sheets[workbook.SheetNames[0]];
-  if (!sheet) return [];
-  const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: false, blankrows: true });
-  return rowsFromMatrix(matrix);
+  const text = Buffer.isBuffer(buffer) ? buffer.toString("utf-8") : String(buffer ?? "");
+  const body = text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
+  const delimiter = detectCsvDelimiter(body);
+  const lines = body.split(/\r?\n/).filter((line) => line.trim() !== "");
+  if (lines.length === 0) return [];
+  const splitLine = (line) => {
+    const cells = [];
+    let current = "";
+    let quoted = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (quoted) {
+        if (ch === '"' && line[i + 1] === '"') { current += '"'; i += 1; }
+        else if (ch === '"') quoted = false;
+        else current += ch;
+      } else if (ch === '"') quoted = true;
+      else if (ch === delimiter) { cells.push(current); current = ""; }
+      else current += ch;
+    }
+    cells.push(current);
+    return cells;
+  };
+  return rowsFromMatrix(lines.map(splitLine));
 }
-
 function detectCsvDelimiter(text) {
   const sampleLines = text.split(/\r?\n/).slice(0, 10).filter(Boolean);
   if (sampleLines.length === 0) return ",";

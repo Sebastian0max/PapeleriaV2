@@ -3,9 +3,9 @@ async function sha256Hex(text) {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export async function checkRateLimit(client, key) {
+export async function checkRateLimit(client, key, maxAttempts = 5) {
   const WINDOW_MS = 15 * 60 * 1000;
-  const MAX_ATTEMPTS = 5;
+  const MAX_ATTEMPTS = maxAttempts;
   const keyHash = await sha256Hex(key);
   const now = Date.now();
   const { rows } = await client.query(

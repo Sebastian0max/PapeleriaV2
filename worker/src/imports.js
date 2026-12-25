@@ -1,10 +1,15 @@
 import { z } from "zod";
 import { HttpError } from "./errors.js";
-import { applyImportPreview, buildImportPreview, listImportLogs, parseImportFile, templateCsv } from "./import-service.js";
+import { applyImportPreview, buildImportPreview, listImportLogs, parseImportFile, parseImportRowsJson, templateCsv } from "./import-service.js";
 import { requirePermission } from "./permissions.js";
 
 const confirmSchema = z.object({
   token: z.string().min(1)
+});
+
+const previewRowsSchema = z.object({
+  filename: z.string().optional(),
+  rows: z.array(z.record(z.unknown())).min(1)
 });
 
 async function parseJson(request) {
@@ -31,10 +36,20 @@ export async function handleImports(request, env, client, tenantId, segments) {
 
   if (method === "POST" && first === "preview") {
     const { user } = await requirePermission(request, env, client, tenantId, "importacion", "crear", { adminOnly: true });
+    const contentType = request.headers.get("content-type") || "";
+    if (contentType.includes("application/json")) {
+      const input = previewRowsSchema.parse(await parseJson(request));
+      const parsed = parseImportRowsJson(input.rows, input.filename || "importacion.json");
+      const preview = await buildImportPreview(client, tenantId, { ...parsed, adminId: user.id });
+      return Response.json({ preview });
+    }
     const form = await request.formData().catch(() => null);
     const file = form?.get("file");
     if (!file || typeof file.arrayBuffer !== "function") {
       throw new HttpError(400, "Archivo requerido");
+    }
+    if (!/\.(csv|tsv|txt)$/i.test(file.name || "")) {
+      throw new HttpError(400, "El servidor solo admite CSV. Lee el Excel en el navegador y envía las filas en JSON.");
     }
     const parsed = await parseImportFile({
       filename: file.name || "importacion",
